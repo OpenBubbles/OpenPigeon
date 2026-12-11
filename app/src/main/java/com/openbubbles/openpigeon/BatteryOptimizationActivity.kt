@@ -1,83 +1,112 @@
 package com.openbubbles.openpigeon
 
 import android.app.Activity
-import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import android.view.Gravity
+import android.view.View
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
-import androidx.core.content.edit
+import androidx.appcompat.app.AlertDialog
 import androidx.core.net.toUri
+import com.google.android.material.color.MaterialColors
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.openbubbles.openpigeon.util.OpenPigeonLog
-
-object BatteryOptimization {
-    /** Set while the user is away in Settings, so a reopened keyboard resumes on the battery step. */
-    const val PREF_STEP_PENDING = "tutorial_battery_pending"
-
-    fun isDisabled(context: Context): Boolean =
-        context.getSystemService(PowerManager::class.java)
-            ?.isIgnoringBatteryOptimizations(context.packageName) == true
-
-    fun isStepPending(context: Context): Boolean =
-        prefs(context).getBoolean(PREF_STEP_PENDING, false)
-
-    fun setStepPending(context: Context, pending: Boolean) =
-        prefs(context).edit { putBoolean(PREF_STEP_PENDING, pending) }
-
-    private fun prefs(context: Context) =
-        context.getSharedPreferences("openpigeon", Context.MODE_PRIVATE)
-}
+import com.google.android.material.R as MaterialR
 
 /**
- * Invisible activity behind the tutorial's Disable button. The keyboard is drawn inside
- * OpenBubbles and has no lifecycle of its own, so this opens Settings and re-checks on return.
+ * The Battery Optimization popup from About > Options. Opens the system battery settings and
+ * re-checks on return: once optimization is off, the checkmark fills in and the popup closes.
  */
 class BatteryOptimizationActivity : Activity() {
-    private var leftForSettings = false
+    private val handler = Handler(Looper.getMainLooper())
+    private lateinit var dialog: AlertDialog
+    private lateinit var check: ImageView
+    private var openedSettings = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        openedSettings = savedInstanceState?.getBoolean(STATE_OPENED_SETTINGS) ?: false
 
-        // Recreated (e.g. rotated) while Settings was open: just wait for onResume.
-        if (savedInstanceState != null) {
-            leftForSettings = savedInstanceState.getBoolean(STATE_LEFT)
-            return
-        }
+        dialog = MaterialAlertDialogBuilder(this, MaterialR.style.ThemeOverlay_Material3_MaterialAlertDialog)
+            .setCustomTitle(buildTitleView())
+            .setMessage(MESSAGE_ON)
+            .setPositiveButton("Disable", null)
+            .setNegativeButton("Back") { _, _ -> backToOptions() }
+            .setOnCancelListener { backToOptions() }
+            .show()
 
-        BatteryOptimization.setStepPending(this, true)
-
-        if (BatteryOptimization.isDisabled(this)) {
-            returnToTutorial()
-        } else if (!openBatterySettings()) {
-            Toast.makeText(this, "Couldn't open battery settings on this device.", Toast.LENGTH_LONG).show()
-            returnToTutorial()
-        }
-    }
-
-    override fun onPause() {
-        super.onPause()
-        leftForSettings = true
+        // Set here rather than in the builder so tapping Disable doesn't close the popup.
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { openBatterySettings() }
     }
 
     override fun onResume() {
         super.onResume()
-        // The first onResume happens before Settings covers us; only act on the way back.
-        if (leftForSettings && !isFinishing) returnToTutorial()
+        checkStatus()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        handler.removeCallbacksAndMessages(null)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putBoolean(STATE_LEFT, leftForSettings)
+        outState.putBoolean(STATE_OPENED_SETTINGS, openedSettings)
     }
 
-    private fun returnToTutorial() {
-        MadridExtensionService.extension?.checkBatteryStep()
-        finishAndRemoveTask()
+    override fun onDestroy() {
+        dialog.dismiss()
+        super.onDestroy()
     }
 
-    private fun openBatterySettings(): Boolean {
+    private fun checkStatus(retriesLeft: Int = 5) {
+        val disabled = getSystemService(PowerManager::class.java)
+            ?.isIgnoringBatteryOptimizations(packageName) == true
+        render(disabled)
+
+        if (!openedSettings) return
+        if (disabled) {
+            handler.postDelayed({ backToOptions() }, 1000)
+        } else if (retriesLeft > 0) {
+            // Settings can apply the change slightly after the user leaves the page.
+            handler.postDelayed({ checkStatus(retriesLeft - 1) }, 300)
+        }
+    }
+
+    private fun render(disabled: Boolean) {
+        check.setImageResource(if (disabled) R.drawable.battery_check_done else R.drawable.battery_check_empty)
+        check.contentDescription = if (disabled) "Battery optimization is off" else "Battery optimization is on"
+        dialog.setMessage(if (disabled) MESSAGE_OFF else MESSAGE_ON)
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).visibility = if (disabled) View.GONE else View.VISIBLE
+    }
+
+    private fun buildTitleView(): View {
+        check = ImageView(this)
+        val title = TextView(this).apply {
+            text = "Keep OpenPigeon running"
+            textSize = 20f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(MaterialColors.getColor(this@BatteryOptimizationActivity, MaterialR.attr.colorOnSurface, 0))
+        }
+
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(24), dp(22), dp(24), dp(8))
+            addView(check, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(12) })
+            addView(title)
+        }
+    }
+
+    private fun openBatterySettings() {
         val appDetails = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri())
         val optimizationList = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
 
@@ -86,14 +115,29 @@ class BatteryOptimizationActivity : Activity() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) listOf(appDetails, optimizationList)
             else listOf(optimizationList, appDetails)
 
-        return candidates.any { intent ->
+        openedSettings = candidates.any { intent ->
             runCatching { startActivity(intent) }
                 .onFailure { OpenPigeonLog.w("BatteryOptimization", "Unable to open ${intent.action}: $it") }
                 .isSuccess
         }
+        if (!openedSettings) {
+            Toast.makeText(this, "Couldn't open battery settings on this device.", Toast.LENGTH_LONG).show()
+        }
     }
 
+    private fun backToOptions() {
+        if (isFinishing) return
+        startActivity(Intent(this, AboutActivity::class.java).putExtra(AboutActivity.EXTRA_SHOW_OPTIONS, true))
+        finish()
+    }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
     private companion object {
-        const val STATE_LEFT = "left_for_settings"
+        const val STATE_OPENED_SETTINGS = "opened_settings"
+        const val MESSAGE_OFF = "Battery optimization is off for OpenPigeon. You're all set."
+        val MESSAGE_ON = "Battery optimization can stop OpenPigeon from responding. " +
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) "Tap Disable, open Battery, then choose Unrestricted."
+            else "Tap Disable, show all apps, then set OpenPigeon to Don't optimize."
     }
 }

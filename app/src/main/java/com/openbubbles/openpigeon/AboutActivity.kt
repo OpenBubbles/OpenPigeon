@@ -34,6 +34,10 @@ import android.view.Window
 
 class AboutActivity : Activity() {
 
+    companion object {
+        const val EXTRA_SHOW_OPTIONS = "show_options"
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -53,6 +57,7 @@ class AboutActivity : Activity() {
             "Version $versionName ($versionCode)"
 
         if (intent.getBooleanExtra("crash_report", false)) confirmDiagnosticReport(currentYear, versionText)
+        else if (intent.getBooleanExtra(EXTRA_SHOW_OPTIONS, false)) showMoreOptions(currentYear, versionText)
         else showAboutDialog(currentYear, versionText)
     }
 
@@ -175,6 +180,7 @@ class AboutActivity : Activity() {
             "▶   Reset Tutorial",
             "⚠   Reset Everything",
             "★   Recent Games: ${if (showRecents) "On" else "Off"}",
+            "⚡\uFE0E   Battery Optimization",
             "‹   Back"
         )
 
@@ -291,6 +297,11 @@ class AboutActivity : Activity() {
                     }
 
                     9 -> {
+                        startActivity(Intent(this, BatteryOptimizationActivity::class.java))
+                        finish()
+                    }
+
+                    10 -> {
                         showAboutDialog(
                             currentYear,
                             versionText
@@ -306,6 +317,8 @@ class AboutActivity : Activity() {
                 )
             }
             .show()
+            // The list scrolls when it's taller than the window; keep the scrollbar visible so that's clear.
+            .listView?.isScrollbarFadingEnabled = false
     }
 
     private fun showLicenseInfo(
@@ -631,7 +644,7 @@ class AboutActivity : Activity() {
     private fun statDialog(title: String, content: LinearLayout, onBack: () -> Unit) =
         dialog()
             .setTitle(title)
-            .setView(ScrollView(this).apply { addView(content) })
+            .setView(ScrollView(this).apply { addView(content); isScrollbarFadingEnabled = false })
             .setPositiveButton("Back") { _, _ -> onBack() }
             .setOnCancelListener { onBack() }
             .show()
@@ -797,7 +810,6 @@ class AboutActivity : Activity() {
                 "tutorial_seen",
                 false
             )
-            remove(BatteryOptimization.PREF_STEP_PENDING)
         }
     }
 }

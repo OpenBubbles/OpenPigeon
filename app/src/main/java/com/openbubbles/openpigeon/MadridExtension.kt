@@ -83,12 +83,6 @@ import com.openbubbles.openpigeon.util.OpenPigeonLog
 import com.openbubbles.openpigeon.wordbites.WordbitesGame
 import com.openbubbles.openpigeon.wordgames.WordGames
 import com.openbubbles.openpigeon.wordhunt.WordHuntGame
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlin.math.ceil
 import kotlin.math.min
@@ -171,7 +165,6 @@ class MadridExtension(val context: Context) : IMadridExtension.Stub() {
         var currentUserCount: Int = 2
     }
 
-    @Volatile
     private var callback: IViewUpdateCallback? = null
 
     override fun keyboardClosed() {
@@ -183,46 +176,7 @@ class MadridExtension(val context: Context) : IMadridExtension.Stub() {
     var configuringGame: Game? = null
     var currentPage: Int = 0
     var showingTutorial: Boolean = false
-    @Volatile
     var tutorialStep: Int = 0
-
-    /** Drives the checkmark on the battery optimization step. */
-    @Volatile
-    var batteryStepChecked: Boolean = false
-    private val tutorialScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private var batteryCheckJob: Job? = null
-
-    fun goToTutorialStep(step: Int) {
-        BatteryOptimization.setStepPending(context, false)
-        batteryStepChecked = false
-        tutorialStep = step
-        updateKeyboard()
-        if (step == BATTERY_TUTORIAL_STEP) checkBatteryStep()
-    }
-
-    /** Ticks the battery step once optimization is off, then moves on after a second. */
-    @Synchronized
-    fun checkBatteryStep() {
-        batteryCheckJob?.cancel()
-        batteryCheckJob = tutorialScope.launch {
-            // Settings can apply the change slightly after the user leaves the page.
-            for (attempt in 0 until 6) {
-                if (BatteryOptimization.isDisabled(context)) break
-                delay(300)
-            }
-            if (!BatteryOptimization.isDisabled(context) || !isBatteryStepOpen()) return@launch
-
-            batteryStepChecked = true
-            updateKeyboard()
-            delay(1000)
-
-            if (isBatteryStepOpen()) goToTutorialStep(BATTERY_TUTORIAL_STEP + 1)
-        }
-    }
-
-    // With the keyboard closed, the pending flag makes keyboardOpened() resume the check instead.
-    private fun isBatteryStepOpen() =
-        callback != null && showingTutorial && tutorialStep == BATTERY_TUTORIAL_STEP
     var keyboardHeightDp: Int = KEYBOARD_DEFAULT_HEIGHT_DP
 
     private var lastHostPackageLog: String = ""
@@ -345,13 +299,7 @@ class MadridExtension(val context: Context) : IMadridExtension.Stub() {
         currentUserCount = userCount
         val sharedPrefs = context.getSharedPreferences("openpigeon", Context.MODE_PRIVATE)
         showingTutorial = !sharedPrefs.getBoolean("tutorial_seen", false)
-        if (showingTutorial) {
-            // Opening Settings can close the keyboard; come back to the battery step, not the start.
-            val resumeBatteryStep = BatteryOptimization.isStepPending(context)
-            tutorialStep = if (resumeBatteryStep) BATTERY_TUTORIAL_STEP else 0
-            batteryStepChecked = resumeBatteryStep && BatteryOptimization.isDisabled(context)
-            if (resumeBatteryStep) checkBatteryStep()
-        }
+        if (showingTutorial) tutorialStep = 0
         val result = runBlocking {
             keyboardRemoteViews.compose(context, DpSize(dpWidth.dp, keyboardHeightDp.dp)) {
                 MainKeyboard()
@@ -568,7 +516,6 @@ class DismissTutorialCallback : ActionCallback {
     ) {
         val sharedPrefs = context.getSharedPreferences("openpigeon", Context.MODE_PRIVATE)
         sharedPrefs.edit { putBoolean("tutorial_seen", true) }
-        BatteryOptimization.setStepPending(context, false)
 
         MadridExtensionService.extension?.let {
             it.showingTutorial = false
@@ -591,14 +538,13 @@ class NextTutorialStepCallback : ActionCallback {
         parameters: ActionParameters
     ) {
         MadridExtensionService.extension?.let {
-            it.goToTutorialStep(it.tutorialStep + 1)
+            it.tutorialStep += 1
+            it.updateKeyboard()
         }
     }
 }
 
 private data class TutorialStep(val title: String, val body: String)
-
-private const val BATTERY_TUTORIAL_TITLE = "Keep OpenPigeon running"
 
 private val tutorialSteps = listOf(
     TutorialStep(
@@ -618,25 +564,15 @@ private val tutorialSteps = listOf(
         "Turn on Recent Games in About, then Options, to keep your last 5 games in the first row."
     ),
     TutorialStep(
-        BATTERY_TUTORIAL_TITLE,
-        "Battery optimization can stop OpenPigeon from responding. " +
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) "Tap Disable, open Battery, then choose Unrestricted."
-            else "Tap Disable, show all apps, then set OpenPigeon to Don't optimize."
-    ),
-    TutorialStep(
         "Feedback welcome",
         "Find a bug or have an idea? Reach us on Discord or GitHub. We'd love to hear from you!"
     )
 )
 
-private val BATTERY_TUTORIAL_STEP = tutorialSteps.indexOfFirst { it.title == BATTERY_TUTORIAL_TITLE }
-
 @Composable
 fun RenderKeyboardTutorial(extension: MadridExtension?) {
     val step = (extension?.tutorialStep ?: 0).coerceIn(0, tutorialSteps.size - 1)
     val isLastStep = step == tutorialSteps.size - 1
-    val isBatteryStep = step == BATTERY_TUTORIAL_STEP
-    val batteryChecked = isBatteryStep && extension?.batteryStepChecked == true
     val current = tutorialSteps[step]
 
     Column(
@@ -651,24 +587,12 @@ fun RenderKeyboardTutorial(extension: MadridExtension?) {
             "OpenPigeon",
             modifier = GlanceModifier.width(60.dp).height(60.dp).padding(bottom = 8.dp)
         )
-        Row(
-            modifier = GlanceModifier.padding(bottom = 8.dp),
-            verticalAlignment = Alignment.Vertical.CenterVertically
-        ) {
-            if (isBatteryStep) {
-                Image(
-                    ImageProvider(if (batteryChecked) R.drawable.tutorial_check_done else R.drawable.tutorial_check_empty),
-                    if (batteryChecked) "Battery optimization disabled" else "Battery optimization still on",
-                    modifier = GlanceModifier.width(24.dp).height(24.dp)
-                )
-                Spacer(modifier = GlanceModifier.width(8.dp))
-            }
-            Text(
-                current.title,
-                style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold,
-                    color = KEYBOARD_TEXT_COLOR, textAlign = TextAlign.Center)
-            )
-        }
+        Text(
+            current.title,
+            style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                color = KEYBOARD_TEXT_COLOR, textAlign = TextAlign.Center),
+            modifier = GlanceModifier.padding(bottom = 8.dp)
+        )
         Text(
             current.body,
             style = TextStyle(fontSize = 14.sp,
@@ -714,10 +638,7 @@ fun RenderKeyboardTutorial(extension: MadridExtension?) {
                         .background(DayNight(day = Color(0xFFE5E5EA), night = Color.Gray))
                         .cornerRadius(8.dp)
                         .clickable(
-                            // On the battery step Skip only skips that step, not the whole tutorial.
-                            onClick =
-                                if (isBatteryStep) actionRunCallback<NextTutorialStepCallback>()
-                                else actionRunCallback<DismissTutorialCallback>()
+                            onClick = actionRunCallback<DismissTutorialCallback>()
                         )
                 )
 
@@ -725,11 +646,7 @@ fun RenderKeyboardTutorial(extension: MadridExtension?) {
             }
 
             Text(
-                when {
-                    isLastStep -> "Got it"
-                    isBatteryStep -> "Disable"
-                    else -> "Next"
-                },
+                if (isLastStep) "Got it" else "Next",
                 style = TextStyle(
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
@@ -744,12 +661,6 @@ fun RenderKeyboardTutorial(extension: MadridExtension?) {
                         onClick =
                             if (isLastStep) {
                                 actionRunCallback<DismissTutorialCallback>()
-                            } else if (isBatteryStep && extension != null) {
-                                // CLEAR_TASK drops a Settings page left over from an earlier attempt.
-                                actionStartActivity(
-                                    Intent(extension.context, BatteryOptimizationActivity::class.java)
-                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                                )
                             } else {
                                 actionRunCallback<NextTutorialStepCallback>()
                             }

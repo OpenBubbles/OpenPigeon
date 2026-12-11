@@ -80,10 +80,10 @@
             android:excludeFromRecents="true"
             android:noHistory="true" />
 
-        <!-- Not noHistory: it waits behind Settings so it can re-check when the user returns. -->
+        <!-- Separate from AboutActivity (noHistory) so it survives the trip to Settings and can re-check. -->
         <activity
             android:name=".BatteryOptimizationActivity"
-            android:theme="@style/Theme.OpenPigeon.Transparent"
+            android:theme="@style/Theme.Material3.DayNight.Dialog.Alert"
             android:exported="false"
             android:taskAffinity="com.openbubbles.openpigeon.utility"
             android:excludeFromRecents="true" />
