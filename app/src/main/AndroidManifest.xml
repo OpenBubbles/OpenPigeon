@@ -80,6 +80,14 @@
             android:excludeFromRecents="true"
             android:noHistory="true" />
 
+        <!-- Not noHistory: it waits behind Settings so it can re-check when the user returns. -->
+        <activity
+            android:name=".BatteryOptimizationActivity"
+            android:theme="@style/Theme.OpenPigeon.Transparent"
+            android:exported="false"
+            android:taskAffinity="com.openbubbles.openpigeon.utility"
+            android:excludeFromRecents="true" />
+
         <activity
             android:name=".MainEntryActivity"
             android:exported="true"

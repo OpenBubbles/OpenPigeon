@@ -22,7 +22,9 @@ public:
 
     void makeBall(b2Vec2 position, float rot, float density, int number, int shouldGoIn, float* outputs);
     void clearBalls();
-    bool update();
+    // simulate=false refreshes ball outputs without stepping the world, so idle
+    // time between shots (aiming, replay cue animation) can't move balls.
+    bool update(bool simulate = true);
     void hitBall(int number, float dir, float power, float spinX, float spinY, bool first);
     void moveBall(int number, b2Vec2 position, float rot);
     void recordBallHit(float speed);

@@ -97,14 +97,20 @@ internal fun logMadridMessageSize(
     }
 }
 
-private val CONFIG_SECTION_BACKGROUND = Color(0xFF151517)
-private val CONFIG_OPTION_BACKGROUND = Color(0xFF202023)
-private val CONFIG_OPTION_SELECTED_BACKGROUND = Color(0xFF3A3A3C)
+// Day/night pairs so the keyboard UI follows the host's light/dark theme.
+private val CONFIG_SECTION_BACKGROUND = DayNight(day = Color(0xFFF2F2F7), night = Color(0xFF151517))
+private val CONFIG_OPTION_BACKGROUND = DayNight(day = Color(0xFFFFFFFF), night = Color(0xFF202023))
+private val CONFIG_OPTION_SELECTED_BACKGROUND = DayNight(day = Color(0xFFD1D1D6), night = Color(0xFF3A3A3C))
 
-private val CONFIG_TITLE_COLOR = Color(0xFF9A9A9E)
-private val CONFIG_OPTION_COLOR = Color(0xFFB8B8BC)
-private val CONFIG_OPTION_SELECTED_COLOR = Color.White
+private val CONFIG_TITLE_COLOR = DayNight(day = Color(0xFF6C6C70), night = Color(0xFF9A9A9E))
+private val CONFIG_OPTION_COLOR = DayNight(day = Color(0xFF3C3C43), night = Color(0xFFB8B8BC))
+private val CONFIG_OPTION_SELECTED_COLOR = DayNight(day = Color.Black, night = Color.White)
 internal fun fixedColor(c: Color) = DayNight(day = c, night = c)
+
+/** Primary keyboard text: dark on light backgrounds, gray on dark ones. */
+internal val KEYBOARD_TEXT_COLOR = DayNight(day = Color(0xFF3C3C43), night = Color.Gray)
+internal val KEYBOARD_SECONDARY_TEXT_COLOR = DayNight(day = Color(0xFF6C6C70), night = Color.Gray)
+internal val KEYBOARD_DIVIDER_COLOR = DayNight(day = Color(0xFFD1D1D6), night = Color(0xFF303034))
 
 data class ConfigImageOption(
     val label: String,
@@ -253,7 +259,7 @@ private fun RenderConfigOptionRow(
                 Text(
                     text = option,
                     style = TextStyle(
-                        color = fixedColor(
+                        color = (
                             if (isSelected) {
                                 CONFIG_OPTION_SELECTED_COLOR
                             } else {
@@ -349,7 +355,7 @@ fun RenderConfigImageOption(
                                 Text(
                                     text = option.label,
                                     style = TextStyle(
-                                        color = fixedColor(
+                                        color = (
                                             if (isSelected) {
                                                 CONFIG_OPTION_SELECTED_COLOR
                                             } else {
@@ -476,7 +482,7 @@ fun RenderGameChoiceTiles(
                             Text(
                                 text = choice.label,
                                 style = TextStyle(
-                                    color = fixedColor(CONFIG_OPTION_SELECTED_COLOR),
+                                    color = CONFIG_OPTION_SELECTED_COLOR,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     textAlign = TextAlign.Center,
@@ -501,7 +507,7 @@ private fun RenderConfigSectionTitle(
     Text(
         text = name.uppercase(),
         style = TextStyle(
-            color = fixedColor(CONFIG_TITLE_COLOR),
+            color = CONFIG_TITLE_COLOR,
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
         ),

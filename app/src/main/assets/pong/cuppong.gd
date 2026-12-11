@@ -96,6 +96,7 @@ var my_cups: Cups
 var replay_cups: Cups
 var current_ball: PongBall
 var winner: String = ""
+var _spectator_p1_id: String = ""
 var _current_seed: int = 0
 var _previous_physics_ticks_per_second: int = 60
 var _physics_tick_rate_overridden: bool = false
@@ -619,6 +620,31 @@ func _cuppong_settings_preview_disable_runtime(node: Node) -> void:
 
 func _get_rules_title() -> String:
 	return "Cup Pong"
+
+func _get_rules_text() -> String:
+	return """
+[font_size={32px}][b]Cup Pong[/b][/font_size]
+
+[font_size={24px}][b]Objective[/b][/font_size]
+[font_size={18px}]
+• Sink a ball in every one of your opponent's cups before they sink all of yours.
+[/font_size]
+
+[font_size={24px}][b]How to Play[/b][/font_size]
+[font_size={18px}]
+• Swipe up on the ball to throw it. Swipe harder to throw farther.
+• You get two throws each turn.
+• Each ball that lands in a cup removes that cup.
+• [b]Balls Back:[/b] Make both throws in a turn and you get two more.
+[/font_size]
+
+[font_size={24px}][b]End of Game[/b][/font_size]
+[font_size={18px}]
+• [b]Redemption:[/b] When your last cup is hit, you keep throwing until you miss. Clear the other rack to force overtime.
+• [b]Overtime:[/b] Both sides play on with three cups.
+• The player who clears the other rack wins!
+[/font_size]
+"""
 
 func _cuppong_ui_scale() -> float:
 	var vp: Vector2 = get_viewport().get_visible_rect().size
@@ -1348,13 +1374,17 @@ func _set_game_data(new_replay: String):
 		my_cups.arrangeCups()
 		replay_cups.arrangeCups()
 		
+	var p1_id: String = str(parsed.get("player1", ""))
+	var p2_id: String = str(parsed.get("player2", ""))
+	_spectator_p1_id = p1_id
+
+	# Spectator mode must be known before resolving the winner: otherwise a
+	# spectator in a group chat is told "YOU WIN!"/"YOU LOSE" from the wrong side.
+	spectator_mode = my_uuid != "" and p1_id != "" and p2_id != "" and my_uuid != p1_id and my_uuid != p2_id
+
 	winner = parsed["winner"] if "winner" in parsed else ""
 	if winner != "":
 		game_over = check_winner()
-	var p1_id: String = str(parsed.get("player1", ""))
-	var p2_id: String = str(parsed.get("player2", ""))
-
-	spectator_mode = my_uuid != "" and p1_id != "" and p2_id != "" and my_uuid != p1_id and my_uuid != p2_id
 
 	if is_instance_valid(spectator_label):
 		spectator_label.visible = spectator_mode
@@ -1606,6 +1636,11 @@ func check_winner() -> bool:
 			winner_label.text = "DRAW!"
 			winner_label.visible = true
 			winner_label.add_theme_color_override("font_color", Color(1, 1, 1))
+	elif spectator_mode:
+		# "1" means the sender won; "-1" means the sender lost.
+		var sender_is_p1 := sender_uuid == _spectator_p1_id
+		var p1_won := sender_is_p1 == (result == "1")
+		_handle_game_over_spectator(1 if p1_won else 2)
 	elif sender_uuid == my_uuid:
 		if result == "1":
 			_handle_game_over_i_won()
@@ -1618,6 +1653,28 @@ func check_winner() -> bool:
 			_handle_game_over_i_won()
 
 	return true
+
+func _handle_game_over_spectator(winning_player: int) -> void:
+	if game_over:
+		return
+
+	OpLog.i(LOG_TAG, ["game_end result=spectator winningPlayer=", winning_player, " winner=", winner])
+
+	game_over = true
+	num_balls = 0
+	ball_ready = false
+	current_ball = null
+	stop_waiting_animation()
+
+	if is_instance_valid(winner_label):
+		winner_label.text = "PLAYER %d WINS!" % winning_player
+		winner_label.visible = true
+		winner_label.add_theme_color_override("font_color", Color(1, 1, 1))
+
+	# Spectators see player 1 on the local avatar slot and player 2 on the opponent slot.
+	var burst_target: Node = player_avatar_display if winning_player == 1 else opp_avatar_display
+	if is_instance_valid(burst_target):
+		GameUtils._show_win_burst(burst_target)
 
 func _handle_game_over_i_lost() -> void:
 	if game_over:

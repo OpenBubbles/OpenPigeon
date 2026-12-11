@@ -375,6 +375,9 @@ func _set_game_data(raw_text: String) -> void:
 
 	OpLog.i(LOG_TAG, ["set_game_data core_ingested ", _state_summary()])
 	_apply_view_flip()
+	# ingest_game_data() emits board_loaded before the flip above is known, so the
+	# wind was drawn for the old orientation (backwards for player 2). Redraw it.
+	_apply_wind_visual(float(core.current_board.get("wind", 0.0)))
 
 	if is_instance_valid(spec_label):
 		spec_label.visible = spectator_mode
@@ -602,6 +605,16 @@ func _apply_tank_colors() -> void:
 	if is_instance_valid(tank_p2):
 		tank_p2.set_player_color(Color.BLACK if hp2 <= 0 else TANK2_COLOR)
 
+# The world is mirrored for player 2, so on-screen wind is mirrored too. Keep the
+# indicator and screen-space clouds in step with the bullets' on-screen drift.
+func _apply_wind_visual(raw_wind: float) -> void:
+	var w_visual: float = -raw_wind if _view_flipped else raw_wind
+	if is_instance_valid(sky):
+		sky.set_wind(w_visual)
+	if is_instance_valid(wind_indicator):
+		wind_indicator.set_wind(w_visual)
+	dbg(["wind_visual=", w_visual, " raw=", raw_wind, " flipped=", _view_flipped])
+
 func _on_board_loaded(board: Dictionary) -> void:
 	_apply_health_from_board(board)
 
@@ -611,14 +624,7 @@ func _on_board_loaded(board: Dictionary) -> void:
 	if is_instance_valid(terrain):
 		terrain.apply_board(h, false)
 		
-	var w_visual: float = -w if _view_flipped else w
-	if is_instance_valid(sky):
-		sky.set_wind(w_visual)
-
-		
-	if is_instance_valid(wind_indicator):
-		wind_indicator.set_wind(w_visual)
-		dbg(["wind_visual=", w_visual, " raw=", w, " flipped=", _view_flipped])
+	_apply_wind_visual(w)
 
 	_apply_tank_colors()
 
@@ -1568,11 +1574,7 @@ func _on_replay_action(_action: Dictionary) -> void:
 	if not is_own_replay and core.player == 1:
 		var new_wind: float = randf_range(-1.0, 1.0)
 		core.current_board["wind"] = new_wind
-		var w_visual: float = -new_wind if _view_flipped else new_wind
-		if is_instance_valid(sky):
-			sky.set_wind(w_visual)
-		if is_instance_valid(wind_indicator):
-			wind_indicator.set_wind(w_visual)
+		_apply_wind_visual(new_wind)
 
 	if _finish_round_or_show_result():
 		return

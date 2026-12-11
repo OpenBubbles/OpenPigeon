@@ -58,6 +58,7 @@ const PAINT_STYLES: Array = [
 var my_paint_style: int = 0
 var opp_paint_style: int = 0
 var _pending_winner_payload: String = ""
+var _final_result_sent: bool = false
 const OPPONENT_FACING_TEX := preload("res://paintball/opponent_facing.png")
 const OPPONENT_SIDE_TEX := preload("res://paintball/opponent_side.png")
 
@@ -694,6 +695,7 @@ func _set_game_data(raw_text: String) -> void:
 	game_ended = false
 	win_loss_state = "0"
 	winner = ""
+	_final_result_sent = false
 
 	stop_waiting_animation()
 
@@ -1096,7 +1098,10 @@ func _replay_autoplay_round() -> void:
 # -------------------------------------------------------------------
 func send_game(clear_targets_for_next_turn: bool = false) -> void:
 	OpLog.i(LOG_TAG, ["send_game_wrapper clearTargets=", clear_targets_for_next_turn, " ", _state_summary()])
-	if game_over or spectator_mode:
+	# A game that ended on our device (no incoming winner yet) still has to send
+	# its final result once; check_win() has already flipped game_over by then.
+	var local_result_unsent := game_over and winner == "" and not _final_result_sent and not spectator_mode
+	if (game_over and not local_result_unsent) or spectator_mode:
 		stop_waiting_animation()
 
 		if ui != null:
@@ -1105,6 +1110,9 @@ func send_game(clear_targets_for_next_turn: bool = false) -> void:
 		return
 
 	if states != null:
+		if local_result_unsent:
+			_final_result_sent = true
+			OpLog.i(LOG_TAG, ["send_game_final_result state=", win_loss_state])
 		states.send_game(clear_targets_for_next_turn)
 
 func _enc_to_lane(enc: int) -> ActionButton3D.Lane:

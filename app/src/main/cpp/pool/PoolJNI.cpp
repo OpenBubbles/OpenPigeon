@@ -56,14 +56,15 @@ Java_com_openbubbles_openpigeon_pool_PoolRenderer_update(
         JNIEnv *env,
         jobject thiz,
         jlong table,
-        jobject collisionSounds
+        jobject collisionSounds,
+        jboolean simulate
 ) {
     auto* t = reinterpret_cast<PoolTable*>(table);
     if (t == nullptr) {
         return JNI_FALSE;
     }
 
-    bool moving = t->update();
+    bool moving = t->update(simulate == JNI_TRUE);
 
     if (collisionSounds != nullptr) {
         auto* soundOutput = static_cast<float*>(env->GetDirectBufferAddress(collisionSounds));

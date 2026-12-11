@@ -797,6 +797,7 @@ class AboutActivity : Activity() {
                 "tutorial_seen",
                 false
             )
+            remove(BatteryOptimization.PREF_STEP_PENDING)
         }
     }
 }

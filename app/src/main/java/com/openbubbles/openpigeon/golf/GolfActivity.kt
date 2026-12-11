@@ -3671,15 +3671,29 @@ class GolfActivity : AppCompatActivity() {
 
             OpenPigeonLog.i(TAG, "sendCurrentGolfState roundComplete=true localPlayer=$localPlayer myId=$myId p1=${outgoing["player1"].orEmpty()} p2=${outgoing["player2"].orEmpty()} num=${outgoing["num"]} replayLen=${outgoing["replay"].orEmpty().length} replay2Len=${outgoing["replay2"].orEmpty().length}")
 
+            // If this send completes the final hole for both players, the end-of-game
+            // replay has to run here: our own message is never delivered back to us,
+            // so otherwise it only shows after closing and reopening the game.
+            val sentData = gameData
+            val finalHoleIndex = (sentData?.holeCount ?: holeCount) - 1
+            val completesFinalHole = sentData != null && hasBothReplaysForHole(sentData, finalHoleIndex)
+            val sentSnapshot = outgoing.toMap()
+
             val dispatched = ipc.updateSession(outgoing, sessionId) {
                 runOnUiThread {
                     recoveryRetryInFlight = false
                     cancelPendingRecoveryCheck()
                     hideTurnRecoveryRetry()
-                    waitingForOpponent = true
-                    hideAimReadyUi()
-                    focusCameraOnCurrentBall()
-                    playSentThenWaitingAnimation()
+                    if (completesFinalHole && !gameOverShown) {
+                        OpenPigeonLog.i(TAG, "sendCurrentGolfState final hole complete; showing final replay locally")
+                        waitingForOpponent = false
+                        handleMessage(sentSnapshot)
+                    } else {
+                        waitingForOpponent = true
+                        hideAimReadyUi()
+                        focusCameraOnCurrentBall()
+                        playSentThenWaitingAnimation()
+                    }
                 }
             }
 

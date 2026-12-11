@@ -211,7 +211,17 @@ void PoolTable::consumeCollisionSounds(float* output) {
     pendingRailHitSpeed = 0.0f;
 }
 
-bool PoolTable::update() {
+bool PoolTable::update(bool simulate) {
+    if (!simulate) {
+        // Between shots the table must stay exactly as the last shot left it.
+        // Stepping here made replays depend on frame rate and on how long the
+        // shooter aimed, so multi-shot replays drifted from what was played.
+        for (auto ball : balls) {
+            ball->writeOutputs();
+        }
+        return false;
+    }
+
     static uint64_t startTime = 0;
     static int startFrame = 0;
     using namespace std::chrono;

@@ -1,5 +1,6 @@
 package com.openbubbles.openpigeon
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -82,6 +83,12 @@ import com.openbubbles.openpigeon.util.OpenPigeonLog
 import com.openbubbles.openpigeon.wordbites.WordbitesGame
 import com.openbubbles.openpigeon.wordgames.WordGames
 import com.openbubbles.openpigeon.wordhunt.WordHuntGame
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlin.math.ceil
 import kotlin.math.min
@@ -90,9 +97,19 @@ import kotlin.math.roundToInt
 private const val KEYBOARD_DEFAULT_HEIGHT_DP = 300
 private const val KEYBOARD_EXPANDED_HEIGHT_DP = 380
 private const val GAME_PICKER_HEADER_HEIGHT_DP = 44
-private const val GAME_PICKER_ROW_HEIGHT_DP = 100
+private const val GAME_PICKER_MAX_ROW_HEIGHT_DP = 100
+private const val GAME_PICKER_MIN_ROW_HEIGHT_DP = 80
 private const val GAME_PICKER_MIN_ROWS = 2
-private const val GAME_PICKER_MAX_ROWS = 3
+private const val GAME_PICKER_MAX_ROWS = 4
+private const val GAME_PICKER_MAX_POSTER_HEIGHT_DP = 74
+// Column padding (2dp), recent-row divider (1dp) and a little slack for rounding.
+private const val GAME_PICKER_VERTICAL_CHROME_DP = 5
+private const val GAME_PICKER_FALLBACK_NAV_BAR_DP = 48
+// Row bottom padding (2dp) + game cell padding (2dp).
+private const val GAME_PICKER_ROW_CHROME_DP = 4
+private const val GAME_PICKER_LABEL_HEIGHT_DP = 14
+
+data class GamePickerLayout(val rows: Int, val rowHeightDp: Int, val posterHeightDp: Int)
 private const val EXPANDED_OPENBUBBLES_MAJOR = 2
 
 
@@ -154,6 +171,7 @@ class MadridExtension(val context: Context) : IMadridExtension.Stub() {
         var currentUserCount: Int = 2
     }
 
+    @Volatile
     private var callback: IViewUpdateCallback? = null
 
     override fun keyboardClosed() {
@@ -165,7 +183,46 @@ class MadridExtension(val context: Context) : IMadridExtension.Stub() {
     var configuringGame: Game? = null
     var currentPage: Int = 0
     var showingTutorial: Boolean = false
+    @Volatile
     var tutorialStep: Int = 0
+
+    /** Drives the checkmark on the battery optimization step. */
+    @Volatile
+    var batteryStepChecked: Boolean = false
+    private val tutorialScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var batteryCheckJob: Job? = null
+
+    fun goToTutorialStep(step: Int) {
+        BatteryOptimization.setStepPending(context, false)
+        batteryStepChecked = false
+        tutorialStep = step
+        updateKeyboard()
+        if (step == BATTERY_TUTORIAL_STEP) checkBatteryStep()
+    }
+
+    /** Ticks the battery step once optimization is off, then moves on after a second. */
+    @Synchronized
+    fun checkBatteryStep() {
+        batteryCheckJob?.cancel()
+        batteryCheckJob = tutorialScope.launch {
+            // Settings can apply the change slightly after the user leaves the page.
+            for (attempt in 0 until 6) {
+                if (BatteryOptimization.isDisabled(context)) break
+                delay(300)
+            }
+            if (!BatteryOptimization.isDisabled(context) || !isBatteryStepOpen()) return@launch
+
+            batteryStepChecked = true
+            updateKeyboard()
+            delay(1000)
+
+            if (isBatteryStepOpen()) goToTutorialStep(BATTERY_TUTORIAL_STEP + 1)
+        }
+    }
+
+    // With the keyboard closed, the pending flag makes keyboardOpened() resume the check instead.
+    private fun isBatteryStepOpen() =
+        callback != null && showingTutorial && tutorialStep == BATTERY_TUTORIAL_STEP
     var keyboardHeightDp: Int = KEYBOARD_DEFAULT_HEIGHT_DP
 
     private var lastHostPackageLog: String = ""
@@ -211,13 +268,32 @@ class MadridExtension(val context: Context) : IMadridExtension.Stub() {
         }
     }
 
-    fun gamePickerRowsPerPage(): Int {
-        val availableForRows = keyboardHeightDp - GAME_PICKER_HEADER_HEIGHT_DP
+    fun gamePickerRowsPerPage(): Int = gamePickerLayout().rows
 
-        return (availableForRows / GAME_PICKER_ROW_HEIGHT_DP).coerceIn(
-            GAME_PICKER_MIN_ROWS,
-            GAME_PICKER_MAX_ROWS
-        )
+    private fun navigationBarHeightDp(): Int {
+        val res = context.resources
+        @SuppressLint("DiscouragedApi", "InternalInsetResource")
+        val id = res.getIdentifier("navigation_bar_height", "dimen", "android")
+        val px = if (id > 0) runCatching { res.getDimensionPixelSize(id) }.getOrDefault(0) else 0
+        return if (px > 0) ceil(px / res.displayMetrics.density).toInt() else GAME_PICKER_FALLBACK_NAV_BAR_DP
+    }
+
+    /**
+     * Packs as many rows as fit in the space below the header, then grows each row (and its
+     * poster) to share the leftover height so there is little dead space above or below.
+     * Falls back to [GAME_PICKER_MIN_ROWS] if the space is smaller than expected.
+     */
+    fun gamePickerLayout(): GamePickerLayout {
+        // The system navigation bar overlaps the bottom of the host's keyboard area,
+        // so rows that would sit under it are cut off. Leave that strip empty.
+        val available = (keyboardHeightDp - GAME_PICKER_HEADER_HEIGHT_DP - GAME_PICKER_VERTICAL_CHROME_DP - navigationBarHeightDp())
+            .coerceAtLeast(GAME_PICKER_MIN_ROWS * GAME_PICKER_MIN_ROW_HEIGHT_DP)
+        val rows = (available / GAME_PICKER_MIN_ROW_HEIGHT_DP).coerceIn(GAME_PICKER_MIN_ROWS, GAME_PICKER_MAX_ROWS)
+        val rowHeight = (available / rows).coerceIn(GAME_PICKER_MIN_ROW_HEIGHT_DP, GAME_PICKER_MAX_ROW_HEIGHT_DP)
+        val fontScale = context.resources.configuration.fontScale.coerceAtLeast(1f)
+        val labelHeight = ceil(GAME_PICKER_LABEL_HEIGHT_DP * fontScale).toInt()
+        val poster = (rowHeight - GAME_PICKER_ROW_CHROME_DP - labelHeight).coerceIn(48, GAME_PICKER_MAX_POSTER_HEIGHT_DP)
+        return GamePickerLayout(rows, rowHeight, poster)
     }
 
     @Composable
@@ -269,7 +345,13 @@ class MadridExtension(val context: Context) : IMadridExtension.Stub() {
         currentUserCount = userCount
         val sharedPrefs = context.getSharedPreferences("openpigeon", Context.MODE_PRIVATE)
         showingTutorial = !sharedPrefs.getBoolean("tutorial_seen", false)
-        if (showingTutorial) tutorialStep = 0
+        if (showingTutorial) {
+            // Opening Settings can close the keyboard; come back to the battery step, not the start.
+            val resumeBatteryStep = BatteryOptimization.isStepPending(context)
+            tutorialStep = if (resumeBatteryStep) BATTERY_TUTORIAL_STEP else 0
+            batteryStepChecked = resumeBatteryStep && BatteryOptimization.isDisabled(context)
+            if (resumeBatteryStep) checkBatteryStep()
+        }
         val result = runBlocking {
             keyboardRemoteViews.compose(context, DpSize(dpWidth.dp, keyboardHeightDp.dp)) {
                 MainKeyboard()
@@ -397,14 +479,20 @@ class GoBackCallback : ActionCallback {
 }
 
 @Composable
-fun RenderKeyboardGame(game: Game, extension: MadridExtension?, modifier: GlanceModifier = GlanceModifier) {
+fun RenderKeyboardGame(
+    game: Game,
+    extension: MadridExtension?,
+    modifier: GlanceModifier = GlanceModifier,
+    rowHeightDp: Int = GAME_PICKER_MAX_ROW_HEIGHT_DP,
+    posterHeightDp: Int = GAME_PICKER_MAX_POSTER_HEIGHT_DP,
+) {
     val wins = extension?.let {
         com.openbubbles.openpigeon.settings.GameStats.init(it.context)
         com.openbubbles.openpigeon.settings.GameStats.getWins(game.getName())
     } ?: 0
 
     Column(
-        modifier = modifier.height(GAME_PICKER_ROW_HEIGHT_DP.dp).padding(1.dp),
+        modifier = modifier.height(rowHeightDp.dp).padding(1.dp),
         horizontalAlignment = Alignment.Horizontal.CenterHorizontally
     ) {
         Box(
@@ -418,7 +506,7 @@ fun RenderKeyboardGame(game: Game, extension: MadridExtension?, modifier: Glance
                     onClick = actionRunCallback<ChooseGameCallback>(actionParametersOf(
                         gameName to game.getName()
                     ))
-                ).height(74.dp).cornerRadius(5.dp),
+                ).height(posterHeightDp.dp).cornerRadius(5.dp),
                 contentScale = ContentScale.Crop,
             )
             if (wins > 0) {
@@ -449,7 +537,7 @@ fun RenderKeyboardGame(game: Game, extension: MadridExtension?, modifier: Glance
         }
         Text(game.displayName().uppercase(),
             style = TextStyle(
-                color = fixedColor(Color.Gray),
+                color = KEYBOARD_SECONDARY_TEXT_COLOR,
                 textAlign = TextAlign.Center,
                 fontWeight = FontWeight.Bold,
                 fontSize = 10.sp
@@ -480,6 +568,7 @@ class DismissTutorialCallback : ActionCallback {
     ) {
         val sharedPrefs = context.getSharedPreferences("openpigeon", Context.MODE_PRIVATE)
         sharedPrefs.edit { putBoolean("tutorial_seen", true) }
+        BatteryOptimization.setStepPending(context, false)
 
         MadridExtensionService.extension?.let {
             it.showingTutorial = false
@@ -502,13 +591,14 @@ class NextTutorialStepCallback : ActionCallback {
         parameters: ActionParameters
     ) {
         MadridExtensionService.extension?.let {
-            it.tutorialStep += 1
-            it.updateKeyboard()
+            it.goToTutorialStep(it.tutorialStep + 1)
         }
     }
 }
 
 private data class TutorialStep(val title: String, val body: String)
+
+private const val BATTERY_TUTORIAL_TITLE = "Keep OpenPigeon running"
 
 private val tutorialSteps = listOf(
     TutorialStep(
@@ -528,19 +618,31 @@ private val tutorialSteps = listOf(
         "Turn on Recent Games in About, then Options, to keep your last 5 games in the first row."
     ),
     TutorialStep(
+        BATTERY_TUTORIAL_TITLE,
+        "Battery optimization can stop OpenPigeon from responding. " +
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) "Tap Disable, open Battery, then choose Unrestricted."
+            else "Tap Disable, show all apps, then set OpenPigeon to Don't optimize."
+    ),
+    TutorialStep(
         "Feedback welcome",
         "Find a bug or have an idea? Reach us on Discord or GitHub. We'd love to hear from you!"
     )
 )
 
+private val BATTERY_TUTORIAL_STEP = tutorialSteps.indexOfFirst { it.title == BATTERY_TUTORIAL_TITLE }
+
 @Composable
 fun RenderKeyboardTutorial(extension: MadridExtension?) {
     val step = (extension?.tutorialStep ?: 0).coerceIn(0, tutorialSteps.size - 1)
     val isLastStep = step == tutorialSteps.size - 1
+    val isBatteryStep = step == BATTERY_TUTORIAL_STEP
+    val batteryChecked = isBatteryStep && extension?.batteryStepChecked == true
     val current = tutorialSteps[step]
 
     Column(
-        modifier = GlanceModifier.fillMaxSize().padding(16.dp),
+        modifier = GlanceModifier.fillMaxSize()
+            .background(DayNight(day = Color.White, night = Color.Transparent))
+            .padding(16.dp),
         horizontalAlignment = Alignment.Horizontal.CenterHorizontally,
         verticalAlignment = Alignment.Vertical.CenterVertically
     ) {
@@ -549,16 +651,28 @@ fun RenderKeyboardTutorial(extension: MadridExtension?) {
             "OpenPigeon",
             modifier = GlanceModifier.width(60.dp).height(60.dp).padding(bottom = 8.dp)
         )
-        Text(
-            current.title,
-            style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold,
-                color = fixedColor(Color.Gray), textAlign = TextAlign.Center),
-            modifier = GlanceModifier.padding(bottom = 8.dp)
-        )
+        Row(
+            modifier = GlanceModifier.padding(bottom = 8.dp),
+            verticalAlignment = Alignment.Vertical.CenterVertically
+        ) {
+            if (isBatteryStep) {
+                Image(
+                    ImageProvider(if (batteryChecked) R.drawable.tutorial_check_done else R.drawable.tutorial_check_empty),
+                    if (batteryChecked) "Battery optimization disabled" else "Battery optimization still on",
+                    modifier = GlanceModifier.width(24.dp).height(24.dp)
+                )
+                Spacer(modifier = GlanceModifier.width(8.dp))
+            }
+            Text(
+                current.title,
+                style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                    color = KEYBOARD_TEXT_COLOR, textAlign = TextAlign.Center)
+            )
+        }
         Text(
             current.body,
             style = TextStyle(fontSize = 14.sp,
-                color = fixedColor(Color.Gray), textAlign = TextAlign.Center),
+                color = KEYBOARD_SECONDARY_TEXT_COLOR, textAlign = TextAlign.Center),
             modifier = GlanceModifier.padding(horizontal = 24.dp, vertical = 12.dp)
         )
 
@@ -569,7 +683,10 @@ fun RenderKeyboardTutorial(extension: MadridExtension?) {
                         .width(8.dp)
                         .height(8.dp)
                         .cornerRadius(4.dp)
-                        .background(if (i == step) Color.DarkGray else Color.LightGray)
+                        .background(
+                            if (i == step) DayNight(day = Color(0xFF3A3A3C), night = Color.LightGray)
+                            else DayNight(day = Color(0xFFD1D1D6), night = Color.DarkGray)
+                        )
                 ) { }
 
                 if (i < tutorialSteps.size - 1) {
@@ -589,15 +706,18 @@ fun RenderKeyboardTutorial(extension: MadridExtension?) {
                     style = TextStyle(
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
-                        color = fixedColor(Color.White),
+                        color = DayNight(day = Color(0xFF3C3C43), night = Color.White),
                         textAlign = TextAlign.Center
                     ),
                     modifier = GlanceModifier
                         .padding(horizontal = 8.dp, vertical = 10.dp)
-                        .background(Color.Gray)
+                        .background(DayNight(day = Color(0xFFE5E5EA), night = Color.Gray))
                         .cornerRadius(8.dp)
                         .clickable(
-                            onClick = actionRunCallback<DismissTutorialCallback>()
+                            // On the battery step Skip only skips that step, not the whole tutorial.
+                            onClick =
+                                if (isBatteryStep) actionRunCallback<NextTutorialStepCallback>()
+                                else actionRunCallback<DismissTutorialCallback>()
                         )
                 )
 
@@ -605,7 +725,11 @@ fun RenderKeyboardTutorial(extension: MadridExtension?) {
             }
 
             Text(
-                if (isLastStep) "Got it" else "Next",
+                when {
+                    isLastStep -> "Got it"
+                    isBatteryStep -> "Disable"
+                    else -> "Next"
+                },
                 style = TextStyle(
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
@@ -614,12 +738,18 @@ fun RenderKeyboardTutorial(extension: MadridExtension?) {
                 ),
                 modifier = GlanceModifier
                     .padding(horizontal = 24.dp, vertical = 10.dp)
-                    .background(Color.DarkGray)
+                    .background(DayNight(day = Color(0xFF007AFF), night = Color.DarkGray))
                     .cornerRadius(8.dp)
                     .clickable(
                         onClick =
                             if (isLastStep) {
                                 actionRunCallback<DismissTutorialCallback>()
+                            } else if (isBatteryStep && extension != null) {
+                                // CLEAR_TASK drops a Settings page left over from an earlier attempt.
+                                actionStartActivity(
+                                    Intent(extension.context, BatteryOptimizationActivity::class.java)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                                )
                             } else {
                                 actionRunCallback<NextTutorialStepCallback>()
                             }
@@ -632,7 +762,9 @@ fun RenderKeyboardTutorial(extension: MadridExtension?) {
 @Composable
 fun RenderKeyboard(extension: MadridExtension?) {
     val itemsPerRow = 5
-    val rowsPerPage = extension?.gamePickerRowsPerPage() ?: GAME_PICKER_MIN_ROWS
+    val pickerLayout = extension?.gamePickerLayout()
+        ?: GamePickerLayout(GAME_PICKER_MIN_ROWS, GAME_PICKER_MAX_ROW_HEIGHT_DP, GAME_PICKER_MAX_POSTER_HEIGHT_DP)
+    val rowsPerPage = pickerLayout.rows
     val itemsPerPage = itemsPerRow * rowsPerPage
     val hiddenGameNames = setOf("hunt", "anagrams", "wordbites")
     val visibleGames = games.filter { it.getName() !in hiddenGameNames }
@@ -685,7 +817,7 @@ fun RenderKeyboard(extension: MadridExtension?) {
                         style = TextStyle(
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
-                            color = fixedColor(Color.Gray)
+                            color = KEYBOARD_TEXT_COLOR
                         ),
                         modifier = GlanceModifier.clickable(
                             actionStartActivity(
@@ -698,7 +830,7 @@ fun RenderKeyboard(extension: MadridExtension?) {
                         )
                     )
                     Text(
-                        "✕", style = TextStyle(fontSize = 16.sp, color = fixedColor(Color.Gray)),
+                        "✕", style = TextStyle(fontSize = 16.sp, color = KEYBOARD_TEXT_COLOR),
                         modifier = GlanceModifier.padding(start = 10.dp)
                             .clickable(actionRunCallback<DismissCrashCallback>())
                     )
@@ -711,20 +843,20 @@ fun RenderKeyboard(extension: MadridExtension?) {
                 )
                 Text(
                     "Games",
-                    style = TextStyle(fontSize = 21.sp, color = fixedColor(Color.Gray)),
+                    style = TextStyle(fontSize = 21.sp, color = KEYBOARD_TEXT_COLOR),
                     modifier = GlanceModifier.padding(end = 5.dp)
                 )
-                Text("|", style = TextStyle(fontSize = 24.sp, color = fixedColor(Color.Gray)))
+                Text("|", style = TextStyle(fontSize = 24.sp, color = KEYBOARD_SECONDARY_TEXT_COLOR))
                 Text(
                     "Settings",
-                    style = TextStyle(fontSize = 13.sp, color = fixedColor(Color.Gray)),
+                    style = TextStyle(fontSize = 13.sp, color = KEYBOARD_TEXT_COLOR),
                     modifier = GlanceModifier.padding(start = 5.dp, end = 5.dp)
                         .clickable(onClick = actionStartActivity<AvatarSettingsActivity>())
                 )
-                Text("|", style = TextStyle(fontSize = 24.sp, color = fixedColor(Color.Gray)))
+                Text("|", style = TextStyle(fontSize = 24.sp, color = KEYBOARD_SECONDARY_TEXT_COLOR))
                 Text(
                     "About",
-                    style = TextStyle(fontSize = 13.sp, color = fixedColor(Color.Gray)),
+                    style = TextStyle(fontSize = 13.sp, color = KEYBOARD_TEXT_COLOR),
                     modifier = GlanceModifier.padding(start = 5.dp)
                         .clickable(onClick = androidx.glance.action.actionStartActivity<AboutActivity>())
                 )
@@ -750,15 +882,23 @@ fun RenderKeyboard(extension: MadridExtension?) {
                 }
             }
         }
+        // Rows start right under the header (reads top-down like a book); any leftover
+        // height collects below via the trailing spacer.
         for (index in 0..<ceil(pageGames.size / itemsPerRow.toDouble()).toInt()) {
             val isRecentRow = p == 0 && index == 0 && recent.isNotEmpty()
-            Row(modifier = GlanceModifier.height(GAME_PICKER_ROW_HEIGHT_DP.dp).padding(bottom = 2.dp)
+            Row(modifier = GlanceModifier.height(pickerLayout.rowHeightDp.dp).padding(bottom = 2.dp)
                 .background(if (isRecentRow) DayNight(day = Color.Gray.copy(alpha = 0.22f), night = Color.White.copy(alpha = 0.16f))
                     else DayNight(day = Color.Transparent, night = Color.Transparent)).cornerRadius(8.dp)) {
                 for (i in 0..<itemsPerRow) {
                     val game = pageGames.getOrNull(index * itemsPerRow + i)
                     if (game != null) {
-                        RenderKeyboardGame(game, extension, modifier = GlanceModifier.defaultWeight())
+                        RenderKeyboardGame(
+                            game,
+                            extension,
+                            modifier = GlanceModifier.defaultWeight(),
+                            rowHeightDp = pickerLayout.rowHeightDp,
+                            posterHeightDp = pickerLayout.posterHeightDp,
+                        )
                     } else {
                         Box(modifier = GlanceModifier.defaultWeight()) {  }
                     }
@@ -780,6 +920,7 @@ fun RenderKeyboardConfig(
     Column(
         modifier = GlanceModifier
             .fillMaxHeight()
+            .background(DayNight(day = Color.White, night = Color.Transparent))
             .padding(1.dp),
     ) {
         Box(
@@ -808,7 +949,7 @@ fun RenderKeyboardConfig(
                     text = game.displayName(),
                     style = TextStyle(
                         fontSize = 21.sp,
-                        color = fixedColor(Color.Gray),
+                        color = KEYBOARD_TEXT_COLOR,
                         fontWeight = FontWeight.Bold,
                     ),
                 )
@@ -831,7 +972,7 @@ fun RenderKeyboardConfig(
             modifier = GlanceModifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(Color(0xFF303034)),
+                .background(KEYBOARD_DIVIDER_COLOR),
         )
 
         game.Configuration(extension?.context)

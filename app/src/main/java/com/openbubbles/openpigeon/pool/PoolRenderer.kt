@@ -707,7 +707,7 @@ class PoolRenderer(val holder: SurfaceHolder, val activity: PoolActivity) : Thre
         }
     }
 
-    external fun update(table: Long, collisionSounds: FloatBuffer): Boolean
+    external fun update(table: Long, collisionSounds: FloatBuffer, simulate: Boolean): Boolean
 
     private fun getBackgroundColor(): Int {
         return if (activity.isPoolDarkModeEnabled()) {
@@ -742,7 +742,9 @@ class PoolRenderer(val holder: SurfaceHolder, val activity: PoolActivity) : Thre
                 val frameStartNs = System.nanoTime()
 
                 val updateStartNs = System.nanoTime()
-                val nativeMoving = update(activity.table, collisionSoundBuffer)
+                // Only step physics while a shot is in play; see PoolTable::update.
+                val simulate = activity.mode == PoolActivity.PoolMode.Playing
+                val nativeMoving = update(activity.table, collisionSoundBuffer, simulate)
                 activity.handlePoolCollisionSounds(collisionSoundBuffer.get(0), collisionSoundBuffer.get(1))
                 activity.handlePoolPocketSounds()
                 val updateMs = (System.nanoTime() - updateStartNs) / 1_000_000.0

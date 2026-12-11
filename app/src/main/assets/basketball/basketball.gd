@@ -2813,7 +2813,10 @@ func _display_score_for_player(
 	if int(turnNum) >= 5:
 		return round_two_score
 
-	if round_two_replay != null:
+	# Turn 4: only one player has finished round 2. Show that score only to the
+	# player who earned it; the other side keeps seeing round-one totals until the
+	# round-2 replay reveals it (otherwise the opponent's result is spoiled early).
+	if round_two_replay != null and (spectator_mode or player_num == int(player)):
 		return round_two_score
 
 	return round_one_score
@@ -4112,9 +4115,23 @@ func sendGameData(
 
 	game_over = false
 
+	if local_pair_complete:
+		# We finished the round second, so both replays are already known locally.
+		# Our own send never comes back through set_game_data (it isn't "our turn"),
+		# so arm the completed-replay key here; the refresh_ui_state() that follows
+		# the send then plays the replay and, after round 2, shows the result.
+		var local_pair_key := (
+			"1|" + String(replay) + "|" + String(replay2)
+			if next_turn == 3
+			else "2|" + String(replay3) + "|" + String(replay4)
+		)
+		if local_pair_key != _loaded_replay_key:
+			_loaded_replay_key = local_pair_key
+			replayFinished = false
+
 	if is_instance_valid(winner_label):
 		winner_label.visible = false
-		
+
 	_clear_all_win_burst_proxies()
 
 	play_sent_animation()

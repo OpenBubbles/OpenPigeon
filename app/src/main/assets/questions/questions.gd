@@ -1827,6 +1827,7 @@ func _render_all_questions() -> void:
 	for q in sorted:
 		hasquestions = true
 		var row := _make_question_row(q, int(q["idx"]) == latest_idx)
+		_pass_scroll_drags(row)
 		questions_list.add_child(row)
 	
 	if hasquestions == true:
@@ -1857,6 +1858,19 @@ func _on_questions_resized() -> void:
 
 func _on_questions_child_entered(_node: Node) -> void:
 	_smooth_scroll_to_bottom()
+
+# PanelContainer and bare Control default to MOUSE_FILTER_STOP in Godot 4, which
+# swallows drags that start on a question/answer card so the list can't scroll.
+# Let those events bubble up to QuestionsScroll; real inputs keep their filter.
+func _pass_scroll_drags(node: Node) -> void:
+	if node is Control:
+		var control := node as Control
+		var interactive := control is BaseButton or control is LineEdit or control is TextEdit
+		if not interactive and control.mouse_filter == Control.MOUSE_FILTER_STOP:
+			control.mouse_filter = Control.MOUSE_FILTER_PASS
+
+	for child: Node in node.get_children():
+		_pass_scroll_drags(child)
 
 func _make_question_row(q: Dictionary, is_latest: bool) -> HBoxContainer:
 	var idx := int(q["idx"])
