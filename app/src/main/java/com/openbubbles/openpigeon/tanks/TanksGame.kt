@@ -47,7 +47,7 @@ class TanksGame : Game {
         val tank1power = Random.nextDouble(0.4, 0.9)
         val tank2power = Random.nextDouble(0.4, 0.9)
 
-        fun f(v: Double) = "%.6f".format(v)
+        fun f(v: Double) = "%.6f".format(java.util.Locale.US, v)
 
         return "board:" +
                 "height,${f(height)}&" +

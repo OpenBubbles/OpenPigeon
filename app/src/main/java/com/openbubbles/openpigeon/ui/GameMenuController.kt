@@ -12,6 +12,8 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.openbubbles.openpigeon.settings.AvatarData
 import com.openbubbles.openpigeon.settings.SettingScope
 import com.openbubbles.openpigeon.settings.SettingsSheet
@@ -66,6 +68,10 @@ class GameMenuController(
     )
 
     companion object {
+        // Below the status bar, level with buttons that games place under it with 8dp of padding.
+        private const val TOP_BUTTON_MARGIN_DP = 8f
+        private const val TOP_PANEL_MARGIN_DP = 64f
+
         private const val GAME_SENT_SFX_PATH = "global/audio/game_sent.wav"
         private const val GAME_SENT_PENDING_SFX_PATH = "global/audio/game_sent_1.wav"
         private const val GAME_SENT_CONFIRMED_SFX_PATH = "global/audio/game_sent_2.wav"
@@ -520,6 +526,25 @@ class GameMenuController(
         configureButton(
             menuButton,
         )
+
+        if (ownsButton && placement.isTop) {
+            // Read from the root: before Android 11 a sibling ComposeView consumes the insets first.
+            rootFrame.viewTreeObserver.addOnGlobalLayoutListener {
+                val statusBarHeight = ViewCompat.getRootWindowInsets(rootFrame)
+                    ?.getInsets(WindowInsetsCompat.Type.statusBars())
+                    ?.top ?: return@addOnGlobalLayoutListener
+
+                setTopMargin(menuButton, statusBarHeight + dp(TOP_BUTTON_MARGIN_DP).toInt())
+                setTopMargin(menuPanel, statusBarHeight + dp(TOP_PANEL_MARGIN_DP).toInt())
+            }
+        }
+    }
+
+    private fun setTopMargin(view: View, margin: Int) {
+        val params = view.layoutParams as FrameLayout.LayoutParams
+        if (params.topMargin == margin) return
+        params.topMargin = margin
+        view.layoutParams = params
     }
 
     private fun configureButton(

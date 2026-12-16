@@ -9,6 +9,7 @@ import android.view.View
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import java.util.Locale
 import kotlin.math.roundToInt
 import androidx.core.graphics.toColorInt
 import androidx.core.graphics.createBitmap
@@ -232,7 +233,8 @@ class AvatarView @JvmOverloads constructor(
                 val r = Color.red(argb) / 255f
                 val g = Color.green(argb) / 255f
                 val b = Color.blue(argb) / 255f
-                return "%.6f,%.6f,%.6f".format(r, g, b)
+                // Values are comma-separated, so decimals must use '.' whatever the phone's language.
+                return "%.6f,%.6f,%.6f".format(Locale.US, r, g, b)
             }
 
             fun adjustedColor(base: Int, brightness: Float): Int {

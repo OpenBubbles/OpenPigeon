@@ -669,14 +669,16 @@ class Crazy8Activity : ComponentActivity() {
             var thisName by remember { mutableStateOf(prefs.getString("name", "") ?: "") }
             if (name == null) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .safeContentPadding()
+                    modifier = Modifier.fillMaxSize()
                 ) {
                     CrazyBackground(darkModeEnabled.value)
 
+                    // Inset only the form, so the background still reaches the screen edges.
                     Column(
-                        modifier = Modifier.align(Alignment.Center),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .safeContentPadding(),
+                        verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         OutlinedTextField(
@@ -1073,8 +1075,8 @@ class Crazy8Activity : ComponentActivity() {
         currentConnection = connection
         isConnecting = false
         connectedError = null
-        connection.send("p")
         lastBroadcastedAvatar = null
+        OpenPigeonLog.i("PlayerIO", "Joined room, waiting for player list")
 
         connection.addMessageListener("*", object : MessageListener() {
             override fun onMessage(message: Message?) {
@@ -1083,6 +1085,7 @@ class Crazy8Activity : ComponentActivity() {
                 }
                 when (message!!.type) {
                     "join_list", "game_list" -> {
+                        OpenPigeonLog.i("PlayerIO", "Received ${message.type}")
                         connected = true
                         myId = message.getInt(1)
                         participants.clear()
@@ -1299,7 +1302,7 @@ class Crazy8Activity : ComponentActivity() {
                         applyPackedIdentityUpdate(senderId, packed)
                     }
 
-                    else -> {}
+                    else -> OpenPigeonLog.i("PlayerIO", "Unhandled message type=${message.type}")
                 }
             }
         })
@@ -1313,6 +1316,9 @@ class Crazy8Activity : ComponentActivity() {
                 scheduleReconnect()
             }
         })
+
+        // Only send once the listeners are attached: PlayerIO drops messages nobody is listening for.
+        connection.send("p")
     }
 
     override fun onDestroy() {
