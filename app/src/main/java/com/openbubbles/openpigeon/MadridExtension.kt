@@ -139,6 +139,10 @@ class MadridExtension(val context: Context) : IMadridExtension.Stub() {
             ReversiGame(),
             NineBallGame(),
             QuestionsGame(),
+            AndroidGame("tictactoe", "Tic-Tac-Toe", R.drawable.tictactoe, listOf("Classic", "Ultimate", "Vanishing")),
+            AndroidGame("rps", "Rock Paper Scissors", R.drawable.rps, listOf("Best of 3", "Best of 5")),
+            AndroidGame("codecracker", "Code Cracker", R.drawable.codecracker, listOf("Classic", "Hard", "Auto 4", "Auto 5")),
+            AndroidGame("memorymatch", "Memory Match", R.drawable.memorymatch, listOf("4 × 3", "4 × 4", "6 × 4")),
             WordHuntGame(), //Marked Hidden as inside Word Games Wrapper
             AnagramsGame(), //Marked Hidden as inside Word Games Wrapper
             WordbitesGame() //Marked Hidden as inside Word Games Wrapper
@@ -439,8 +443,12 @@ fun RenderKeyboardGame(
         com.openbubbles.openpigeon.settings.GameStats.getWins(game.getName())
     } ?: 0
 
+    val twoLines = game is AndroidGame && game.displayName().length > 11
+    val scale = extension?.context?.resources?.configuration?.fontScale?.coerceAtLeast(1f) ?: 1f
+    val poster = if (twoLines) minOf(posterHeightDp, (rowHeightDp - 5 - ceil(24 * scale).toInt()).coerceAtLeast(32)) else posterHeightDp
+    val choose = actionRunCallback<ChooseGameCallback>(actionParametersOf(gameName to game.getName()))
     Column(
-        modifier = modifier.height(rowHeightDp.dp).padding(1.dp),
+        modifier = modifier.height(rowHeightDp.dp).clickable(choose).padding(1.dp),
         horizontalAlignment = Alignment.Horizontal.CenterHorizontally
     ) {
         Box(
@@ -450,13 +458,28 @@ fun RenderKeyboardGame(
             Image(
                 ImageProvider(game.gamePoster(null)),
                 contentDescription = game.displayName(),
-                modifier = GlanceModifier.wrapContentHeight().clickable(
-                    onClick = actionRunCallback<ChooseGameCallback>(actionParametersOf(
-                        gameName to game.getName()
-                    ))
-                ).height(posterHeightDp.dp).cornerRadius(5.dp),
+                modifier = GlanceModifier.height(poster.dp).cornerRadius(5.dp),
                 contentScale = ContentScale.Crop,
             )
+            if (game is AndroidGame && game.androidOnly) {
+                // The poster is cropped to fit its cell, so the banner is placed on top of it instead.
+                Box(
+                    modifier = GlanceModifier.fillMaxWidth().height(poster.dp).cornerRadius(5.dp),
+                    contentAlignment = Alignment.BottomCenter
+                ) {
+                    Box(
+                        modifier = GlanceModifier.fillMaxWidth().height((poster * 0.18f).dp).background(Color(0xFF132747)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            ImageProvider(R.drawable.android_only),
+                            contentDescription = "Android only",
+                            modifier = GlanceModifier.fillMaxSize(),
+                            contentScale = ContentScale.Fit,
+                        )
+                    }
+                }
+            }
             if (wins > 0) {
                 Row(
                     modifier = GlanceModifier
@@ -488,7 +511,7 @@ fun RenderKeyboardGame(
                 color = KEYBOARD_SECONDARY_TEXT_COLOR,
                 textAlign = TextAlign.Center,
                 fontWeight = FontWeight.Bold,
-                fontSize = 10.sp
+                fontSize = if (twoLines) 8.5.sp else 10.sp
             )
         )
     }

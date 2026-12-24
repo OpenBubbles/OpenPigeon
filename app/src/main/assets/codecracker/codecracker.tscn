@@ -1,0 +1,7 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://global/duel.tscn" id="1"]
+[ext_resource type="Script" path="res://codecracker/codecracker.gd" id="2"]
+
+[node name="codecracker" instance=ExtResource("1")]
+script = ExtResource("2")

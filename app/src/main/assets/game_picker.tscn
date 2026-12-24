@@ -14,98 +14,134 @@ script = ExtResource("1_4r7pt")
 [node name="CheckersButton" type="Button" parent="." unique_id=1172003433]
 layout_mode = 0
 offset_left = 144.0
-offset_top = 228.0
+offset_top = 152.0
 offset_right = 490.0
-offset_bottom = 289.0
+offset_bottom = 213.0
 text = "Checkers"
 script = ExtResource("1_4r7pt")
 
 [node name="ChessButton" type="Button" parent="." unique_id=1512648394]
 layout_mode = 0
 offset_left = 144.0
-offset_top = 304.0
+offset_top = 228.0
 offset_right = 490.0
-offset_bottom = 365.0
+offset_bottom = 289.0
 text = "Chess"
 script = ExtResource("1_4r7pt")
 
 [node name="ConnectFourButton" type="Button" parent="." unique_id=1973222691]
 layout_mode = 0
 offset_left = 144.0
-offset_top = 380.0
+offset_top = 304.0
 offset_right = 490.0
-offset_bottom = 441.0
+offset_bottom = 365.0
 text = "Connect Four"
 script = ExtResource("1_4r7pt")
 
 [node name="BasketballButton" type="Button" parent="." unique_id=1528570351]
 layout_mode = 0
 offset_left = 144.0
-offset_top = 456.0
+offset_top = 380.0
 offset_right = 490.0
-offset_bottom = 517.0
+offset_bottom = 441.0
 text = "Basketball"
 script = ExtResource("1_4r7pt")
 
 [node name="DartsButton" type="Button" parent="." unique_id=1019168950]
 layout_mode = 0
 offset_left = 144.0
-offset_top = 532.0
+offset_top = 456.0
 offset_right = 490.0
-offset_bottom = 593.0
+offset_bottom = 517.0
 text = "Darts"
 script = ExtResource("1_4r7pt")
 
 [node name="BeerButton" type="Button" parent="." unique_id=152409457]
 layout_mode = 0
 offset_left = 144.0
-offset_top = 608.0
+offset_top = 532.0
 offset_right = 490.0
-offset_bottom = 669.0
+offset_bottom = 593.0
 text = "Cup Pong"
 script = ExtResource("1_4r7pt")
 
 [node name="ArcheryButton" type="Button" parent="." unique_id=1727776380]
 layout_mode = 0
 offset_left = 144.0
-offset_top = 684.0
+offset_top = 608.0
 offset_right = 490.0
-offset_bottom = 745.0
+offset_bottom = 669.0
 text = "Archery"
 script = ExtResource("1_4r7pt")
 
 [node name="MancalaButton" type="Button" parent="." unique_id=1600105530]
 layout_mode = 0
 offset_left = 144.0
-offset_top = 760.0
+offset_top = 684.0
 offset_right = 490.0
-offset_bottom = 821.0
+offset_bottom = 745.0
 text = "Mancala"
 script = ExtResource("1_4r7pt")
 
 [node name="ReversiButton" type="Button" parent="." unique_id=1557846171]
 layout_mode = 0
 offset_left = 144.0
-offset_top = 836.0
+offset_top = 760.0
 offset_right = 490.0
-offset_bottom = 897.0
+offset_bottom = 821.0
 text = "Reversi"
 script = ExtResource("1_4r7pt")
 
 [node name="FillerButton" type="Button" parent="." unique_id=712375232]
 layout_mode = 0
 offset_left = 144.0
-offset_top = 912.0
+offset_top = 836.0
 offset_right = 490.0
-offset_bottom = 973.0
+offset_bottom = 897.0
 text = "Filler"
 script = ExtResource("1_4r7pt")
 
 [node name="QuestionsButton" type="Button" parent="." unique_id=1520576430]
 layout_mode = 0
 offset_left = 144.0
-offset_top = 988.0
+offset_top = 912.0
 offset_right = 490.0
-offset_bottom = 1049.0
+offset_bottom = 973.0
 text = "Questions"
+script = ExtResource("1_4r7pt")
+
+[node name="TicTacToeButton" type="Button" parent="."]
+layout_mode = 0
+offset_left = 26.0
+offset_top = 989.0
+offset_right = 314.0
+offset_bottom = 1050.0
+text = "Tic-Tac-Toe"
+script = ExtResource("1_4r7pt")
+
+[node name="RpsButton" type="Button" parent="."]
+layout_mode = 0
+offset_left = 334.0
+offset_top = 989.0
+offset_right = 622.0
+offset_bottom = 1050.0
+text = "Rock Paper Scissors"
+script = ExtResource("1_4r7pt")
+
+[node name="CodeCrackerButton" type="Button" parent="."]
+layout_mode = 0
+offset_left = 26.0
+offset_top = 1065.0
+offset_right = 314.0
+offset_bottom = 1126.0
+text = "Code Cracker"
+script = ExtResource("1_4r7pt")
+
+[node name="MemoryMatchButton" type="Button" parent="."]
+layout_mode = 0
+offset_left = 334.0
+offset_top = 1065.0
+offset_right = 622.0
+offset_bottom = 1126.0
+text = "Memory Match"
 script = ExtResource("1_4r7pt")

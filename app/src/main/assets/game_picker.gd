@@ -1,6 +1,10 @@
 extends Control
 
 var games: Dictionary = {
+	"tictactoe": "res://tictactoe/tictactoe.tscn",
+	"codecracker": "res://codecracker/codecracker.tscn",
+	"memorymatch": "res://memorymatch/memorymatch.tscn",
+	"rps": "res://rps/rps.tscn",
 	"checkers": "res://checkers/checkers.tscn",
 	"chess": "res://chess/chess.tscn",
 	"connect": "res://connect/connect.tscn",
@@ -25,12 +29,10 @@ var games: Dictionary = {
 # Called when the node enters the scene tree for the first time.
 func _ready() -> void:
 	if name == "GamePicker":
-		var appPlugin := Engine.get_singleton("AppPlugin")
+		var appPlugin := Engine.get_singleton("AppPlugin") if Engine.has_singleton("AppPlugin") else null
 		if appPlugin:
 			print("Game picker loaded..")
 			get_tree().call_deferred("change_scene_to_file", games[appPlugin.getGameName()])
-		else:
-			print("Error: App not connected")
 
 func _pressed() -> void:
 	if name == "CheckersButton":
@@ -55,3 +57,11 @@ func _pressed() -> void:
 		get_tree().call_deferred("change_scene_to_file", games["mancala"])
 	elif name == "QuestionsButton":
 		get_tree().call_deferred("change_scene_to_file", games["questions"])
+	elif name == "TicTacToeButton":
+		get_tree().call_deferred("change_scene_to_file", games["tictactoe"])
+	elif name == "RpsButton":
+		get_tree().call_deferred("change_scene_to_file", games["rps"])
+	elif name == "CodeCrackerButton":
+		get_tree().call_deferred("change_scene_to_file", games["codecracker"])
+	elif name == "MemoryMatchButton":
+		get_tree().call_deferred("change_scene_to_file", games["memorymatch"])

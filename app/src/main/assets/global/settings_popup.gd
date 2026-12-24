@@ -14,7 +14,6 @@ const AvatarThumbnailScene = preload("res://global/avatar_textures/AvatarThumbna
 const MOON_TEX: Texture2D = preload("res://global/avatar_textures/moon.svg")
 const SUN_TEX: Texture2D = preload("res://global/avatar_textures/sun.svg")
 
-@onready var settings_label = %SettingsLabel as Label
 @onready var theme_option_button = %ThemeOptionButton as OptionButton
 @onready var main_preview_container = %MainPreviewContainer as CenterContainer
 @onready var avatar_tab_container = %AvatarTabContainer as TabBar
@@ -22,7 +21,6 @@ const SUN_TEX: Texture2D = preload("res://global/avatar_textures/sun.svg")
 @onready var custom_settings_container = %CustomSettingsContainer as VBoxContainer
 @onready var global_settings_container = %GlobalSettingsContainer as VBoxContainer
 @onready var theme_dropdown_container = %ThemeDropdownContainer
-@onready var theme_preview_picker = %ThemePreviewPicker
 @onready var preview_box = %PreviewBox
 
 var dim_rect: ColorRect
@@ -440,8 +438,8 @@ func _configure_settings_avatar_thumbnail(avatar: TextureButton) -> void:
 	avatar.set_meta(SETTINGS_AVATAR_THUMBNAIL_META, true)
 
 	var internal_viewport := avatar.get_node_or_null("SubViewportContainer/SubViewport") as SubViewport
-	if internal_viewport != null:
-		internal_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	if internal_viewport != null and avatar is AvatarThumbnail:
+		internal_viewport.set_deferred("render_target_update_mode", SubViewport.UPDATE_ONCE if avatar.controlled_by_data else SubViewport.UPDATE_WHEN_VISIBLE)
 
 	_scale_settings_avatar_thumbnail(avatar, _settings_ui_scale())
 
@@ -1071,10 +1069,10 @@ func _setup_avatar_customizer():
 		avatar_tab_container.resized.connect(_apply_avatar_tab_spacing)
 
 	_mark_settings_scalable(avatar_tab_container, true)
-	avatar_tab_container.tab_changed.connect(_on_avatar_tab_changed)
 	for tab: Array in SETTINGS_AVATAR_TABS:
 		_add_avatar_tab(tab)
 	avatar_tab_container.current_tab = 0
+	avatar_tab_container.tab_changed.connect(_on_avatar_tab_changed)
 	_refresh_avatar_tab_icons()
 	_on_avatar_tab_changed(0)
 
@@ -1502,7 +1500,7 @@ func _create_image_presets_scrollbar(category: String, key: String, style_option
 			thumbnail.call_deferred("update_preview", current_settings, category, key, style_name)
 
 		if style_name == current_style_value:
-			thumbnail.set_selected(true)
+			thumbnail.call_deferred("set_selected", true)
 
 		var select_item := func() -> void:
 			_on_avatar_setting_changed(category, key, style_name)

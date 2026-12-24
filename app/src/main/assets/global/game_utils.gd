@@ -206,7 +206,6 @@ static func open_settings_popup(game: Node, media_plugin, settings_button: Butto
 	var bump := game.create_tween()
 	bump.tween_property(settings_button, "scale", Vector2(1.3, 1.3), 0.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	bump.tween_property(settings_button, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	await bump.finished
 
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.627)
@@ -283,7 +282,8 @@ static func open_settings_popup(game: Node, media_plugin, settings_button: Butto
 	await slide.finished
 	if is_instance_valid(popup_script):
 		popup_script.set_responsive_layout_active(true)
-		popup.grab_focus()
+		if popup.focus_mode != Control.FOCUS_NONE:
+			popup.grab_focus()
 
 # ---------- Music ----------
 
