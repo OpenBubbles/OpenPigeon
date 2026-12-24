@@ -395,7 +395,7 @@ class AboutActivity : Activity() {
         val explanation = statText(
             "OpenPigeon will create a sanitized ZIP containing recent warnings, errors, safe diagnostic events, and basic app and device information.\n\n" +
                     "Player and session identifiers are replaced with consistent labels such as p1uid, p2uid, uid1, and session1. This allows related events to be followed without including the original identifiers.\n\n" +
-                    "Emails, URLs, IP addresses, authentication data, avatar data, contact names, and user-message fields are removed.\n\n" +
+                    "Emails, URLs, IP addresses, authentication data, avatar data, contact names, and user-message fields are removed. Game answers, such as secret words, are hidden.\n\n" +
                     "Describe the problem below, then tap Send. Your email app will open with the report addressed to support@colerabe.com. You can review or cancel the email before sending it.",
             16f,
             color(MaterialR.attr.colorOnSurface)

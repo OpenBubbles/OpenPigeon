@@ -30,8 +30,12 @@ import android.os.SystemClock
 import java.util.concurrent.ConcurrentHashMap
 
 object OpenPigeonLog {
+    // Other apps can be allowed to read the system log, and cheats use it to follow the game.
+    // Release builds keep logs only in our own private file, which diagnostic reports use.
+    private val SYSTEM_LOG_ENABLED = BuildConfig.DEBUG
+
     private const val DIAGNOSTIC_EMAIL = "support@colerabe.com"
-    private const val REPORT_FORMAT_VERSION = 2
+    private const val REPORT_FORMAT_VERSION = 3
     private const val SANITIZER_VERSION = 2
     private const val REPORT_DIRECTORY = "diagnostic_reports"
     private const val REPORT_RETENTION_MS = 24L * 60L * 60L * 1000L
@@ -124,7 +128,7 @@ object OpenPigeonLog {
     @Synchronized
     fun event(tag: String, message: String) {
         add("EVENT", tag, message)
-        Log.i(tag, message)
+        if (SYSTEM_LOG_ENABLED) Log.i(tag, message)
     }
 
     @Synchronized
@@ -194,28 +198,28 @@ object OpenPigeonLog {
     fun w(tag: String, message: String, throwable: Throwable? = null) {
         val finalMessage = messageWithThrowable(message, throwable)
         add("WARN", tag, finalMessage)
-        Log.w(tag, message, throwable)
+        if (SYSTEM_LOG_ENABLED) Log.w(tag, message, throwable)
     }
 
     @Synchronized
     fun e(tag: String, message: String, throwable: Throwable? = null) {
         val finalMessage = messageWithThrowable(message, throwable)
         add("ERROR", tag, finalMessage)
-        Log.e(tag, message, throwable)
+        if (SYSTEM_LOG_ENABLED) Log.e(tag, message, throwable)
     }
 
     @Synchronized
     fun i(tag: String, message: String, throwable: Throwable? = null) {
         val finalMessage = messageWithThrowable(message, throwable)
         add("INFO", tag, finalMessage)
-        Log.i(tag, message, throwable)
+        if (SYSTEM_LOG_ENABLED) Log.i(tag, message, throwable)
     }
 
     @Synchronized
     fun d(tag: String, message: String, throwable: Throwable? = null) {
         val finalMessage = messageWithThrowable(message, throwable)
         add("DEBUG", tag, finalMessage)
-        Log.d(tag, message, throwable)
+        if (SYSTEM_LOG_ENABLED) Log.d(tag, message, throwable)
     }
 
     @JvmStatic
@@ -311,12 +315,14 @@ object OpenPigeonLog {
             val normalizedTag = normalizeAliasRedirects(entry.tag)
             val normalizedMessage = normalizeAliasRedirects(entry.message)
 
-            "${formatter.format(Date(entry.timeMs))} " +
-                    "${entry.level}/$normalizedTag: $normalizedMessage"
+            AnswerHider.hide(
+                "${formatter.format(Date(entry.timeMs))} " +
+                        "${entry.level}/$normalizedTag: $normalizedMessage"
+            )
         }
 
         val fileEntries = readSharedFile(context)
-            .map(::normalizeAliasRedirects)
+            .map { AnswerHider.hide(normalizeAliasRedirects(it)) }
 
         return buildString {
             appendLine("OpenPigeon Diagnostic Report")
@@ -373,6 +379,10 @@ object OpenPigeonLog {
             appendLine(
                 "Emails, URLs, IP addresses, credentials, avatar data, " +
                         "contact names, and user-message fields are removed."
+            )
+            appendLine(
+                "Game data that could reveal an answer, such as a secret word or " +
+                        "ship positions, is replaced with [hidden]."
             )
             appendLine()
 
@@ -740,6 +750,9 @@ object OpenPigeonLog {
 
             Emails, URLs, IP addresses, credentials, avatar data, contact
             names, and user-message fields are removed before sharing.
+
+            Game data that could reveal an answer, such as a secret word or
+            ship positions, is replaced with [hidden].
         """.trimIndent()
             )
         }
@@ -1151,6 +1164,64 @@ object OpenPigeonLog {
             )
         }
 
+        return output
+    }
+}
+
+/**
+ * Hides answers in diagnostic reports, so a player can't make a report mid-game to look up the
+ * secret word, the other player's ships, or a move they've already locked in.
+ */
+internal object AnswerHider {
+    private const val HIDDEN = "[hidden]"
+
+    // 20 Questions, Sea Battle, and the word games, whose letters are secret until the timer starts.
+    private const val FIELDS = "answer|ships[12]|skip_ships|letters|words_list[12]"
+
+    /** "answer":"...", including JSON inside JSON. A cut-off value is hidden to the end. */
+    private val JSON_FIELD =
+        Regex("""(?s)((?<!\w)(?:$FIELDS|level)\\*"\s*:\s*\[?\s*(\\*)")(.*?)((?<!\\)\2"|\z)""")
+    private val URL_FIELD = Regex("""([?&](?:$FIELDS|level)=)([^&]+)""")
+    private val LOG_FIELD =
+        Regex("""(?s)((?<![\w?&])(?:$FIELDS|opponentList|level)=)(.*?)(?=,? \w+=|}?\z)""")
+
+    /** Some logs give only a count or a plain level number, which is safe to show. */
+    private val SAFE_NUMBER = Regex("""(?:letters|level)=\d{0,3}""")
+
+    private val PAINTBALL_MOVE = Regex("""\b((?:pos|target)[12](?::|%3A))-?\d+""")
+    private val PAINTBALL_OPPONENT = Regex("""\b(opp(?:Pos|Target)\w*=)(?:\([^)]*\)|-?[\d.]+)""")
+
+    /** A Knockout piece is x,y,player,rotation,aim,power. The last three give away the shot. */
+    private val KNOCKOUT_AIM =
+        Regex("""((?<![\d.])-?[\d.]+(?:,|%2C)-?[\d.]+(?:,|%2C)[12])(?:(?:,|%2C)-?[\d.]+){1,3}""")
+    private val KNOCKOUT_REPLAY = Regex("""(?s)(incoming replay raw \[\d+/\d+] ).+""")
+
+    /** Moves from the Crazy 8 server include the cards other players drew. */
+    private val CRAZY8_CARDS = Regex("""(?s)(\bmove mover=.*? raw=|PlayerIO: message ).+""")
+
+    /** Expects a whole report line, tag included. */
+    fun hide(line: String): String {
+        var output = JSON_FIELD.replace(line) {
+            val (start, _, value, end) = it.destructured
+            // An empty value stays visible, since a missing answer is worth knowing about.
+            if (value.isEmpty()) it.value else start + HIDDEN + end
+        }
+        output = URL_FIELD.replace(output, "$1$HIDDEN")
+        output = LOG_FIELD.replace(output) {
+            val (start, value) = it.destructured
+            if (value.isEmpty() || SAFE_NUMBER.matches(it.value)) it.value else start + HIDDEN
+        }
+        output = PAINTBALL_MOVE.replace(output, "$1$HIDDEN")
+        output = PAINTBALL_OPPONENT.replace(output, "$1$HIDDEN")
+        output = CRAZY8_CARDS.replace(output, "$1$HIDDEN")
+
+        // Other games use similar numbers. A message cut off before its game name might be Knockout.
+        if (output.contains("knock", ignoreCase = true) ||
+            ("New game!" in output && "game=" !in output)
+        ) {
+            output = KNOCKOUT_REPLAY.replace(output, "$1$HIDDEN")
+            output = KNOCKOUT_AIM.replace(output, "$1,$HIDDEN")
+        }
         return output
     }
 }

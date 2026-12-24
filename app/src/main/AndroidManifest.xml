@@ -126,8 +126,7 @@
         <service
             android:name=".godot.GameSessionService"
             android:enabled="true"
-            android:exported="true"
-            tools:ignore="ExportedService">
+            android:exported="false">
             <intent-filter>
                 <action android:name=".IGameSession" />
             </intent-filter>

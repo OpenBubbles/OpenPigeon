@@ -6,6 +6,7 @@ import com.openbubbles.openpigeon.util.OpenPigeonLog
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.openbubbles.openpigeon.BuildConfig
 import com.openbubbles.openpigeon.Game
 import com.openbubbles.openpigeon.MadridExtension
 import com.openbubbles.openpigeon.R
@@ -60,6 +61,10 @@ class GodotGameActivity : GodotActivity() {
 //    override fun getCommandLine(): MutableList<String> {
 //        return mutableListOf<String>("--remote-debug", "tcp://192.168.0.81:6008")
 //    }
+
+    // Godot's print() goes to the system log, which other apps can be allowed to read.
+    override fun getCommandLine(): MutableList<String> =
+        super.getCommandLine().toMutableList().apply { if (!BuildConfig.DEBUG) add("--quiet") }
 
     override fun onResume() {
         if (gameSessionIPC != null) {

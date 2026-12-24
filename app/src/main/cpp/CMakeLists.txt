@@ -92,6 +92,9 @@ target_include_directories(${CMAKE_PROJECT_NAME}
 # Specifies libraries CMake should link to your target library. You
 # can link libraries from various origins, such as libraries defined in this
 # build script, prebuilt third-party libraries, or Android system libraries.
+target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE
+        "SHELL:-include \"${CMAKE_CURRENT_SOURCE_DIR}/quiet_release_logs.h\"")
+
 target_link_libraries(${CMAKE_PROJECT_NAME}
         # List libraries link to the target library
         android

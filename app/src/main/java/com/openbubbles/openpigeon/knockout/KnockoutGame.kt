@@ -259,7 +259,6 @@ class KnockoutGame : Game, DynamicPreviewGame {
         addPiecesForPlayer(1, 4)
         addPiecesForPlayer(2, 4)
 
-        println(pieces.joinToString("#"))
         return pieces.joinToString("#")
     }
 }
