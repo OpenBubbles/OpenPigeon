@@ -283,6 +283,12 @@ class GodotAppPlugin(godot: Godot, private val gameActivity: GodotGameActivity) 
     }
 
     @UsedByGodot
+    fun getCurrentGameData(): String {
+        val ipc = gameActivity.gameSessionIPC ?: return "{}"
+        return JSONObject(ipc.getCurrentMessage(gameActivity.sessionId)).toString()
+    }
+
+    @UsedByGodot
     fun getTurnProgress(): String {
         flushRecovery()
         val ipc =

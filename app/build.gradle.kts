@@ -407,6 +407,7 @@ val releaseGodotAssetsDir = generatedGodotRoot.map { it.dir("release") }
 val godotExportZip = layout.buildDirectory.file("intermediates/godot/release/godot_export.zip")
 
 val androidOnlyAssetDirs = listOf(
+    "bocce",
     "knockout",
     "golf",
     "shuffle",
@@ -696,6 +697,7 @@ val prepareGodotReleaseAssets by tasks.registering(Sync::class) {
 
     from(godotProjectDir) {
         include("global/settings.png")
+        include("global/rules.png")
         include("global/burger.png")
         include("global/next.png")
         include("global/next_pressed.png")

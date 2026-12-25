@@ -277,7 +277,8 @@ func _draw() -> void:
 	_header(MODES[mode].to_upper(), ["X", "O"], Color.WHITE)
 	for i in 2:
 		var who := seat if i == 0 else 3 - seat
-		var center: Vector2 = heads[i] + Vector2(90 if i == 0 else -90,0)
+		var inset: float = minf(90,arena.position.x-heads[0].x-47) if wide else 90.0
+		var center: Vector2 = heads[i] + Vector2(inset if i == 0 else -inset,0)
 		draw_texture_rect(PENS[who-1],Rect2(center-Vector2(11,63),Vector2(22,126)),false)
 	var sheet := arena.grow(27)
 	var paper := StyleBoxFlat.new()

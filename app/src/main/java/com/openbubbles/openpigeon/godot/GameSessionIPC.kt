@@ -178,6 +178,8 @@ class GameSessionIPC(
         )
 
         val gameName = current["game"].orEmpty()
+        val baseNum = current["num"].orEmpty()
+        val sent = updates.toMap()
 
         if (gameName.isNotBlank()) {
             TurnRecoveryStore.markSendAttempted(
@@ -185,7 +187,7 @@ class GameSessionIPC(
                 sessionId = mySession,
                 game = gameName,
                 baseMessage = current,
-                updates = updates,
+                updates = sent,
             )
         }
 
@@ -201,7 +203,7 @@ class GameSessionIPC(
         }
 
         val updatesBundle = Bundle().apply {
-            for ((key, value) in updates) {
+            for ((key, value) in sent) {
                 putString(
                     key,
                     value,
@@ -212,12 +214,7 @@ class GameSessionIPC(
         val ipcCallback =
             object : IUpdateGameSessionCallback.Stub() {
                 override fun onFinished() {
-                    TurnRecoveryStore.clear(
-                        context,
-                        mySession,
-                        "ipc_send_confirmed",
-                    )
-
+                    TurnRecoveryStore.confirmSend(context, mySession, baseNum, sent)
                     callback()
                 }
             }
@@ -331,6 +328,11 @@ class GameSessionIPC(
 
     fun syncTurnLock(id: String, @Suppress("UNUSED_PARAMETER") myTurn: Boolean) {
         if (id.isNotBlank()) lockMsgHandle(id)
+    }
+
+    fun disconnect() {
+        context.unbindService(connection)
+        gameSession = null
     }
 
     fun releaseSession(id: String) {

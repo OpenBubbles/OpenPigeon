@@ -49,6 +49,8 @@ add_library(${CMAKE_PROJECT_NAME} SHARED
         golf/GolfBall.cpp
         golf/GolfContactListener.cpp
 
+        bocce/BocceJNI.cpp
+
         # Shuffle
         shuffle/ShuffleJNI.cpp
         shuffle/ShuffleTable.cpp

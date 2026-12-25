@@ -497,6 +497,11 @@ func _check_pending_send_after_delay(
 		_show_send_retry(
 			false
 		)
+	elif _sync_sent_turn():
+		_on_send_game_complete()
+
+func _sync_sent_turn() -> bool:
+	return false
 
 # ---------- Game-specific settings load (uniform) ----------
 

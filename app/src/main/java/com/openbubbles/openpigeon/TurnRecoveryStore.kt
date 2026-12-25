@@ -112,6 +112,12 @@ object TurnRecoveryStore {
     }
 
     @Synchronized
+    fun confirmSend(context: Context, sessionId: String, baseNum: String, updates: Map<String, String>) {
+        val record = loadRaw(context, sessionId) ?: return
+        if (record.sendAttempted && record.baseNum == baseNum && record.pendingUpdates == updates) clear(context, sessionId, "ipc_send_confirmed")
+    }
+
+    @Synchronized
     fun loadForMessage(
         context: Context,
         sessionId: String,

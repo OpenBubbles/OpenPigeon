@@ -28,6 +28,7 @@ var sent_motion: Tween
 var button_home := Vector2.ZERO
 var saved := {}
 var ended := false
+var original_canvas := Vector2i.ZERO
 
 func _audio(file: String) -> AudioStream:
 	var path := "res://global/audio/" + file
@@ -46,45 +47,61 @@ func _on_game_ready() -> void:
 	$Mode.pressed.connect(func(): _restart((local_mode + 1) % _modes().size()))
 	$Reset.visible = not appPlugin
 	$Reset.pressed.connect(func(): _restart(local_mode))
+	var window := get_window()
+	original_canvas = window.content_scale_size
+	window.size_changed.connect(_fit_window,CONNECT_DEFERRED)
 	resized.connect(_layout)
+	_fit_window()
+
+func _fit_window() -> void:
+	if not is_inside_tree():
+		return
+	var window := get_window()
+	var target := Vector2i(1050,648) if window.size.x > window.size.y else Vector2i(648,1050)
+	if window.content_scale_size != target:
+		window.content_scale_size = target
 	_layout()
 
+func _exit_tree() -> void:
+	var window := get_window()
+	if window and window.size_changed.is_connected(_fit_window):
+		window.size_changed.disconnect(_fit_window)
+		window.content_scale_size = original_canvas
+	super()
+
 func _layout() -> void:
-	wide = size.x > size.y * 1.18
-	var width := maxf(150, minf(size.x - 88, size.y - 522))
-	var center := Vector2(size.x / 2, size.y / 2 + 12)
-	if wide:
-		width = minf(size.y - 116, size.x * 0.50)
-		center = Vector2(size.x * 0.29, size.y / 2)
-		panel_center = Vector2(size.x * 0.78, size.y / 2)
-	else:
-		panel_center = center
-	arena = Rect2(center - Vector2.ONE * width / 2, Vector2.ONE * width)
-	var avatar_scale := clampf(width / 500.0, 0.9, 1.55)
+	wide = size.x > size.y
+	var width := minf(size.y-94,size.x*0.56) if wide else minf(size.x-88,size.y-506)
+	width = clampf(width,240,760)
+	panel_center = size/2 + Vector2(0,0 if wide else 9)
+	arena = Rect2(panel_center-Vector2.ONE*width/2,Vector2.ONE*width)
+	var avatar_scale := clampf(width/500.0,0.95,1.25)
 	if not wide:
-		avatar_scale = minf(avatar_scale, (arena.position.y - 80) / 157)
-	var top := 26 + 96 * avatar_scale
-	var gap := minf(238, size.x * 0.14) if wide else minf(310, size.x * 0.35)
+		avatar_scale = minf(avatar_scale,(arena.position.y-68)/166)
+	var top := 27 + 96*avatar_scale
+	var gap := (size.x+width+28)/4 if wide else minf(310,size.x*0.35)
 	for i in 2:
-		var node: Control = [$Player, $Opp][i]
-		heads[i] = Vector2(panel_center.x + (i * 2 - 1) * gap, top)
-		node.scale = Vector2.ONE * avatar_scale
-		node.position = heads[i] - node.size * node.scale / 2
-	var bottom := panel_center.y + 183 if wide else minf(size.y - 96, (arena.end.y + size.y) * 0.5 + 38)
-	var span := minf(size.x * 0.18, 252) if wide else minf(245, size.x * 0.37)
-	for node in [rules_button, settings_button]:
-		node.size = Vector2(70, 70)
-		node.position = Vector2(panel_center.x + span * (-1 if node == rules_button else 1) - 35, bottom - 35)
-	$Send.size = Vector2(100, 54)
-	button_home = Vector2(panel_center.x, bottom) - $Send.size / 2
+		var node: Control = [$Player,$Opp][i]
+		heads[i] = Vector2(panel_center.x+(i*2-1)*gap,top)
+		node.scale = Vector2.ONE*avatar_scale
+		node.position = heads[i]-node.size*node.scale/2
+	var edge := clampf(size.y*0.1,86,106) if wide else 78.0
+	var bottom := size.y-edge/2-(36 if appPlugin else 76) if wide else minf(size.y-100,(arena.end.y+size.y)*0.5+30)
+	var span := gap if wide else minf(270,size.x*0.37)
+	for node in [rules_button,settings_button]:
+		node.size = Vector2.ONE*edge
+		node.position = Vector2(panel_center.x+span*(-1 if node == rules_button else 1),bottom)-node.size/2
+	$Send.size = Vector2(134,78) if wide else Vector2(116,64)
+	button_home = (Vector2(heads[1].x,size.y*0.55) if wide else Vector2(panel_center.x,bottom))-$Send.size/2
+	$SentLabel.position = button_home+($Send.size-$SentLabel.size)/2 if wide else size/2-$SentLabel.size/2
 	if send_motion:
 		send_motion.kill()
 	$Send.position = button_home
 	$Send.visible = not $Send.disabled
 	$Reset.size = Vector2(122, 42)
-	$Reset.position = Vector2(panel_center.x - 128, bottom + 45)
+	$Reset.position = Vector2(heads[0].x-61 if wide else panel_center.x-128,bottom+edge/2+9)
 	$Mode.size = $Reset.size
-	$Mode.position = Vector2(panel_center.x + 6, bottom + 45)
+	$Mode.position = Vector2(heads[1].x-61 if wide else panel_center.x+6,bottom+edge/2+9)
 	queue_redraw()
 
 func _apply_bg_for_dark(value: bool) -> void:
@@ -109,8 +126,9 @@ func _label(at: Vector2, text: String, height: int, color: Color, limit := 500.0
 	canvas.draw_string(font, start, text, HORIZONTAL_ALIGNMENT_CENTER, limit, height, color)
 
 func _header(subtitle: String, badges: Array, ink: Color) -> void:
-	var mid := Vector2(panel_center.x, heads[0].y)
-	_label(mid, subtitle, 23, ink, (heads[1].x - heads[0].x) - 211, true)
+	var mid := Vector2(heads[1].x,size.y*0.40) if wide else Vector2(panel_center.x,heads[0].y)
+	if not subtitle.is_empty():
+		_label(mid,subtitle,23,ink,arena.position.x-54 if wide else maxf(64,heads[1].x-heads[0].x-216),true)
 	for i in 2:
 		var who := seat if i == 0 else 3 - seat
 		var scale_y: float = $Player.scale.y
@@ -122,10 +140,19 @@ func _header(subtitle: String, badges: Array, ink: Color) -> void:
 		var point: Vector2 = heads[i] + Vector2(0,61*scale_y)
 		_label(point, str(badges[who-1]), 29, SIDE[who], 100, true)
 	if not ended and not waiting_label.visible and not $SentLabel.visible:
-		var at := Vector2(panel_center.x, button_home.y - 68)
-		var span := minf(size.x * 0.39 if wide else size.x - 52, 620)
-		_label(at, "Spectating..." if spectator_mode else status, 27, ink, span, true)
-		_label(at + Vector2(0, 35), detail, 21, Color(ink,0.91), span)
+		var title := "Spectating..." if spectator_mode else status
+		if wide:
+			var font := ThemeDB.fallback_font
+			var span := minf(arena.position.x-56,364)
+			var at := Vector2(heads[0].x-span/2,size.y*0.52)
+			draw_multiline_string(font,at,title,HORIZONTAL_ALIGNMENT_CENTER,span,25,-1,ink)
+			at.y += font.get_multiline_string_size(title,HORIZONTAL_ALIGNMENT_CENTER,span,25).y + 6
+			draw_multiline_string(font,at,detail,HORIZONTAL_ALIGNMENT_CENTER,span,21,-1,Color(ink,0.91))
+		else:
+			var at := Vector2(panel_center.x,button_home.y-68)
+			var span := minf(size.x-52,620)
+			_label(at,title,27,ink,span,true)
+			_label(at+Vector2(0,35),detail,21,Color(ink,0.91),span)
 
 func _action(title: String, enabled: bool) -> void:
 	var show_button := enabled and active and not sending
@@ -137,7 +164,7 @@ func _action(title: String, enabled: bool) -> void:
 		send_motion.kill()
 	$Send.disabled = not show_button
 	$Send.mouse_filter = Control.MOUSE_FILTER_STOP if show_button else Control.MOUSE_FILTER_IGNORE
-	var off := Vector2(button_home.x, size.y + 90)
+	var off := Vector2(size.x+90,button_home.y) if wide else Vector2(button_home.x,size.y+90)
 	send_motion = create_tween().set_trans(Tween.TRANS_QUAD)
 	if show_button:
 		if not $Send.visible:
@@ -292,6 +319,8 @@ func _submit() -> void:
 		_receive_game_data(JSON.stringify(pending))
 
 func _on_send_game_complete() -> void:
+	if has_pending_send():
+		return
 	super()
 	if pending.is_empty():
 		return
@@ -305,10 +334,20 @@ func _on_send_game_complete() -> void:
 		_sent()
 
 func _on_retry_send_complete() -> void:
-	if pending.is_empty():
-		active = false
-		_action("Send", false)
-		_sent()
+	_sync_sent_turn()
+
+func _sync_sent_turn() -> bool:
+	var raw: String = appPlugin.getCurrentGameData()
+	var current = JSON.parse_string(raw)
+	if not current is Dictionary or current.get("id") != data.get("id") or current.get("game") != data.get("game"):
+		return false
+	if int(current.get("num",-1)) <= int(data.num):
+		return false
+	if current.get("num") != pending.get("num"):
+		_receive_game_data(raw)
+		if data.get("sender") == my_uuid:
+			_sent()
+	return true
 
 func _load_turn() -> bool: return false
 func _refresh() -> void: pass

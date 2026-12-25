@@ -37,22 +37,18 @@ func _on_game_ready() -> void:
 
 func _layout() -> void:
 	super()
-	stage.position = Vector2(0,arena.position.y-6)
-	stage.size = Vector2(arena.get_center().x*2 if wide else size.x,arena.size.y+12)
+	stage.position = Vector2(arena.position.x-6 if wide else 0,arena.position.y-6)
+	stage.size = Vector2(arena.size.x+12 if wide else size.x,arena.size.y+12)
 	for board in boards:
 		board.scale = arena.size/560.0
 	_set_view(view)
-	# Below the board, so it doesn't cover the clue you just got.
-	var sent := Vector2(panel_center.x,button_home.y-46)-size/2
-	$SentLabel.offset_left = sent.x-30.5
-	$SentLabel.offset_right = sent.x+30.5
-	$SentLabel.offset_top = sent.y-17.5
-	$SentLabel.offset_bottom = sent.y+17.5
+	if not wide:
+		$SentLabel.position = Vector2(panel_center.x,button_home.y-46)-$SentLabel.size/2
 
 func _set_view(value: float) -> void:
 	view = value
 	for side in 2:
-		boards[side].position = Vector2(arena.position.x+(side-view)*stage.size.x,6)
+		boards[side].position = Vector2(arena.position.x-stage.position.x+(side-view)*stage.size.x,6)
 
 func _get_music_stream() -> AudioStream: return _audio("codecracker.wav")
 
@@ -139,19 +135,14 @@ func _play(guessed: bool) -> void:
 	mark = 1
 	holding = false
 	revealed = false
-	if choosing or not (active or result or spectator_mode or just_sent):
+	if choosing or (not guessed and not active):
 		_set_view(0)
 		return
-	if active and not entry.is_empty():
-		_set_view(1)
-		return
 	motion = create_tween()
-	if active:
-		progress = 0
-	var replay := guessed and (spectator_mode or not mine)
-	if replay or just_sent:
-		if not is_equal_approx(view,turn_side):
-			_slide(turn_side)
+	progress = 0
+	var replay := guessed and not just_sent
+	if guessed:
+		_set_view(turn_side)
 		mark = 0
 		if replay:
 			placed = 0
@@ -163,15 +154,15 @@ func _play(guessed: bool) -> void:
 		motion.tween_interval(0.25)
 		motion.tween_callback(_sfx.bind("code_clue.wav"))
 		motion.tween_method(_set_mark,0.0,1.0,0.35)
-	elif active:
-		_set_view(0)
 	else:
-		_set_view(1)
+		_set_view(0)
 	if result:
 		motion.tween_interval(1.0)
 		if replay and turn_side == 0 and not spectator_mode:
 			_slide(1)
-		motion.tween_callback(func(): revealed = true)
+		motion.tween_callback(func():
+			progress = 1
+			revealed = true)
 		motion.tween_callback(_result.bind(result))
 	elif active:
 		motion.tween_interval(1.4 if guessed else 0.5)
@@ -179,13 +170,16 @@ func _play(guessed: bool) -> void:
 		motion.tween_callback(func():
 			progress = 1
 			_refresh())
-	elif just_sent:
+	elif mine and guessed:
 		holding = true
 		motion.tween_interval(HOLD)
 		_slide(0)
 		motion.tween_callback(func():
 			holding = false
+			progress = 1
 			_wait())
+	else:
+		motion.tween_callback(func(): progress = 1)
 
 func _slide(to: int) -> void:
 	motion.tween_callback(_sfx.bind("code_slide.wav"))
@@ -237,6 +231,8 @@ func _refresh() -> void:
 	_action("Send",progress >= 1 and entry.length() == length)
 
 func _tap(at: Vector2) -> void:
+	if not active or progress < 1 or sending:
+		return
 	var p := (at-arena.position)*560.0/arena.size.x
 	var before := entry
 	if p.y >= 466 and p.y <= 560 and p.x >= 4 and p.x < 556 and entry.length() < length:
@@ -335,7 +331,9 @@ func _draw_board(side: int) -> void:
 	var typing := (active or sending) and (picking or side == 1)
 	var owner_seat := 3-seat if side else seat
 	var row := ""
-	if typing:
+	if holding and side == 1:
+		row = guesses[seat-1].right(length)
+	elif typing:
 		row = entry
 	elif revealed or (side == 0 and not spectator_mode):
 		row = secrets[owner_seat-1]
@@ -361,6 +359,6 @@ func _draw() -> void:
 	for h in guesses:
 		var count := floori(h.length()/float(length))
 		badges.append(str(count)+(" try" if count == 1 else " tries"))
-	_header("CODE CRACKER",badges,ink)
+	_header("",badges,ink)
 	for board in boards:
 		board.queue_redraw()

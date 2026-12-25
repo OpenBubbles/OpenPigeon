@@ -33,6 +33,11 @@
             android:exported="false"
             android:theme="@style/Theme.OpenBubblesSampleExtension" />
         <activity
+            android:name=".bocce.BocceActivity"
+            android:exported="false"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density" />
+        <activity
             android:name=".shuffle.ShuffleActivity"
             android:exported="false" />
         <activity

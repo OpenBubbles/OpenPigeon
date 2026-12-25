@@ -143,6 +143,7 @@ class MadridExtension(val context: Context) : IMadridExtension.Stub() {
             AndroidGame("rps", "Rock Paper Scissors", R.drawable.rps, listOf("Best of 3", "Best of 5")),
             AndroidGame("codecracker", "Code Cracker", R.drawable.codecracker, listOf("Classic", "Hard", "Auto 4", "Auto 5")),
             AndroidGame("memorymatch", "Memory Match", R.drawable.memorymatch, listOf("4 × 3", "4 × 4", "6 × 4")),
+            AndroidGame("bocce", "Bocce", R.drawable.bocce, listOf("First to 7")),
             WordHuntGame(), //Marked Hidden as inside Word Games Wrapper
             AnagramsGame(), //Marked Hidden as inside Word Games Wrapper
             WordbitesGame() //Marked Hidden as inside Word Games Wrapper
@@ -443,9 +444,16 @@ fun RenderKeyboardGame(
         com.openbubbles.openpigeon.settings.GameStats.getWins(game.getName())
     } ?: 0
 
-    val twoLines = game is AndroidGame && game.displayName().length > 11
-    val scale = extension?.context?.resources?.configuration?.fontScale?.coerceAtLeast(1f) ?: 1f
-    val poster = if (twoLines) minOf(posterHeightDp, (rowHeightDp - 5 - ceil(24 * scale).toInt()).coerceAtLeast(32)) else posterHeightDp
+    val label = when (game.getName()) {
+        "codecracker" -> "CODE\nCRACKER"
+        "memorymatch" -> "MEMORY\nMATCH"
+        "rps" -> "ROCK PAPER\nSCISSORS"
+        else -> game.displayName().uppercase()
+    }
+    val twoLines = '\n' in label
+    val cell = (extension?.context?.resources?.configuration?.screenWidthDp ?: 360) / 5
+    val side = minOf(posterHeightDp, (cell - 5).coerceAtLeast(32))
+    val tile = GlanceModifier.width(side.dp).height(side.dp)
     val choose = actionRunCallback<ChooseGameCallback>(actionParametersOf(gameName to game.getName()))
     Column(
         modifier = modifier.height(rowHeightDp.dp).clickable(choose).padding(1.dp),
@@ -458,26 +466,12 @@ fun RenderKeyboardGame(
             Image(
                 ImageProvider(game.gamePoster(null)),
                 contentDescription = game.displayName(),
-                modifier = GlanceModifier.height(poster.dp).cornerRadius(5.dp),
-                contentScale = ContentScale.Crop,
+                modifier = tile.cornerRadius(5.dp),
+                contentScale = if (game is AndroidGame) ContentScale.Fit else ContentScale.Crop,
             )
             if (game is AndroidGame && game.androidOnly) {
-                // The poster is cropped to fit its cell, so the banner is placed on top of it instead.
-                Box(
-                    modifier = GlanceModifier.fillMaxWidth().height(poster.dp).cornerRadius(5.dp),
-                    contentAlignment = Alignment.BottomCenter
-                ) {
-                    Box(
-                        modifier = GlanceModifier.fillMaxWidth().height((poster * 0.18f).dp).background(Color(0xFF132747)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            ImageProvider(R.drawable.android_only),
-                            contentDescription = "Android only",
-                            modifier = GlanceModifier.fillMaxSize(),
-                            contentScale = ContentScale.Fit,
-                        )
-                    }
+                Box(modifier = tile.cornerRadius(5.dp), contentAlignment = Alignment.BottomCenter) {
+                    Image(ImageProvider(R.drawable.android_only), "Android only", modifier = GlanceModifier.fillMaxWidth().height((side * 0.16f).dp), contentScale = ContentScale.FillBounds)
                 }
             }
             if (wins > 0) {
@@ -506,7 +500,7 @@ fun RenderKeyboardGame(
                 }
             }
         }
-        Text(game.displayName().uppercase(),
+        Text(label,
             style = TextStyle(
                 color = KEYBOARD_SECONDARY_TEXT_COLOR,
                 textAlign = TextAlign.Center,
@@ -713,7 +707,11 @@ fun RenderKeyboard(extension: MadridExtension?) {
     val startIndex = min(itemsPerPage * p, pickerGames.size)
     val endIndex = min(itemsPerPage * (p + 1), pickerGames.size)
     val pageGames = pickerGames.subList(startIndex, endIndex)
-    Column(modifier = GlanceModifier.fillMaxHeight().background(DayNight(day = Color.White, night = Color.Transparent)).padding(1.dp)) {
+    val scale = extension?.context?.resources?.configuration?.fontScale?.coerceAtLeast(1f) ?: 1f
+    val posterHeight = if (pageGames.any { it?.getName() in setOf("codecracker","memorymatch","rps") })
+        minOf(pickerLayout.posterHeightDp, (pickerLayout.rowHeightDp - 5 - ceil(24 * scale).toInt()).coerceAtLeast(32))
+    else pickerLayout.posterHeightDp
+    Column(modifier = GlanceModifier.fillMaxSize().background(DayNight(day = Color.White, night = Color.Transparent)).padding(1.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = GlanceModifier.fillMaxWidth().height(GAME_PICKER_HEADER_HEIGHT_DP.dp)
@@ -820,7 +818,7 @@ fun RenderKeyboard(extension: MadridExtension?) {
         // height collects below via the trailing spacer.
         for (index in 0..<ceil(pageGames.size / itemsPerRow.toDouble()).toInt()) {
             val isRecentRow = p == 0 && index == 0 && recent.isNotEmpty()
-            Row(modifier = GlanceModifier.height(pickerLayout.rowHeightDp.dp).padding(bottom = 2.dp)
+            Row(modifier = GlanceModifier.fillMaxWidth().height(pickerLayout.rowHeightDp.dp).padding(bottom = 2.dp)
                 .background(if (isRecentRow) DayNight(day = Color.Gray.copy(alpha = 0.22f), night = Color.White.copy(alpha = 0.16f))
                     else DayNight(day = Color.Transparent, night = Color.Transparent)).cornerRadius(8.dp)) {
                 for (i in 0..<itemsPerRow) {
@@ -831,10 +829,10 @@ fun RenderKeyboard(extension: MadridExtension?) {
                             extension,
                             modifier = GlanceModifier.defaultWeight(),
                             rowHeightDp = pickerLayout.rowHeightDp,
-                            posterHeightDp = pickerLayout.posterHeightDp,
+                            posterHeightDp = posterHeight,
                         )
                     } else {
-                        Box(modifier = GlanceModifier.defaultWeight()) {  }
+                        Spacer(modifier = GlanceModifier.defaultWeight().height(pickerLayout.rowHeightDp.dp))
                     }
                 }
             }
