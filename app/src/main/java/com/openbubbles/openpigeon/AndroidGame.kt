@@ -18,7 +18,7 @@ class AndroidGame(private val id: String, private val title: String, private val
     override fun gamePreviewBitmap(context: Context, message: Map<String, String>): Bitmap? =
         if (id == "bocce") context.getDrawable(poster)?.toBitmap(400,400)
         else BitmapFactory.decodeResource(context.resources, poster, BitmapFactory.Options().apply { inScaled = false })
-    override fun getVersion() = if (id == "rps") "2" else "1"
+    override fun getVersion() = if (id == "rps" || id == "bocce") "2" else "1"
     override fun getDefaultReplay() = ""
     override fun isConfigurable() = modes.size > 1
     override fun isSupported(message: Map<String, String>) = message["version"] == getVersion() && message["mode"] in modes.indices.map { it.toString() }
@@ -49,9 +49,7 @@ class AndroidGame(private val id: String, private val title: String, private val
                 put("guesses2", "")
             }
             "bocce" -> {
-                put("map", Bocce.encode(Bocce.rack(1)))
-                put("score1", "0")
-                put("score2", "0")
+                putAll(Bocce.FRESH.fields())
                 put("replay", "")
             }
             "memorymatch" -> {

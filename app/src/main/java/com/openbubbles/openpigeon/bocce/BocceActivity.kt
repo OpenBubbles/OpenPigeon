@@ -23,6 +23,7 @@ class BocceActivity : AppCompatActivity() {
     private lateinit var menu: GameMenuController
     private lateinit var recovery: TurnRecoveryOverlayController
     private lateinit var burst: AvatarWinBurstController
+    private lateinit var status: GameStatusLabel
     private lateinit var court: BocceCourt
     private lateinit var home: FrameLayout
     private lateinit var away: FrameLayout
@@ -33,6 +34,7 @@ class BocceActivity : AppCompatActivity() {
     private var seat = 0
     private var attempt = 0
     private var sequence = 0
+    private var thrown: List<Bocce.Throw> = emptyList()
     private val alive get() = !isFinishing && !isDestroyed
 
     override fun onCreate(state: Bundle?) {
@@ -107,9 +109,11 @@ class BocceActivity : AppCompatActivity() {
             you.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,12*unit)
         }
         menu = GameMenuController(this,root,"bocce","Bocce",listOf(
-            RulesPopup.Section("Flick to roll","Start on the ringed ball. Flick up in portrait or right in landscape. A faster flick rolls farther. Bank off rails or knock other balls and the white jack."),
-            RulesPopup.Section("Four balls each","Alternate throws. After eight balls, the closest team scores one point for every ball nearer the jack than the other team's closest ball. Equal closest distances score zero."),
-            RulesPopup.Section("First to seven","The gold ring marks the closest ball. Each throw sends automatically. The next end starts with a fresh jack.")
+            RulesPopup.Section("Start an end","One player throws the small white jack past the center line, then rolls the first ball. If the jack stops short, throw it again."),
+            RulesPopup.Section("Flick to roll","Flick the ringed ball up in portrait or right in landscape. A faster flick rolls farther. Bank off rails or knock other balls and the jack."),
+            RulesPopup.Section("Farther away throws next","Each player has four balls. Whoever's closest ball is farther from the jack keeps throwing until they get closer or run out. The gold ring marks the closest ball."),
+            RulesPopup.Section("Scoring","After all eight balls, the closest player scores one point for every ball nearer the jack than the other player's best. A tie scores nothing."),
+            RulesPopup.Section("First to seven","Whoever scores throws the next jack. Your turn sends by itself when it's the other player's throw.")
         ),musicAssetPath="bocce/bocce.wav",placement=GameMenuPlacement.BOTTOM_END,existingButton=burger,onDarkModeChanged={ court.dark=it })
         menu.preloadSounds("bocce/ball.wav","bocce/rail.wav")
         court.onImpact = { rail, strength ->
@@ -118,6 +122,7 @@ class BocceActivity : AppCompatActivity() {
         menu.sheet.attachGameAvatar(home)
         menu.sheet.attachOpponentAvatar(away)
         burst = AvatarWinBurstController(root,home,away)
+        status = GameStatusLabel(root,burst)
         recovery = attachTurnRecoveryOverlay(root) { retry() }
         court.onThrow = ::shoot
         val ref = WeakReference(this)
@@ -138,12 +143,13 @@ class BocceActivity : AppCompatActivity() {
         if (!alive) return
         val next = Bocce.read(data)
         if (next == null || me.isBlank()) {
-            if (turn == null) court.show(Bocce.Turn(1,0,0,Bocce.rack(1)),1,"Open the latest game")
+            if (turn == null) court.show(Bocce.FRESH,1,if (data["version"] == "1") "Older version: start a new game" else "Open the latest game")
             return
         }
         if (next.num <= (turn?.num ?: 0)) return
         val key = ++sequence
         attempt++
+        thrown = emptyList()
         current = data
         turn = next
         seat = when {
@@ -157,68 +163,101 @@ class BocceActivity : AppCompatActivity() {
         if (seat == 0) (home.getChildAt(0) as? AvatarView)?.applyFromOpponentString(data["avatar1"].orEmpty())
         data["avatar${3-left}"]?.let { menu.sheet.applyOpponentAvatarString(it) }
         recovery.hideRetry()
+        status.hide()
         val record = ipc.getTurnRecovery(session)
-        if (record?.sendAttempted == true && seat == next.next && !next.finished) {
-            court.show(next,left,"Send pending")
+        val mine = seat == next.state.next && !next.finished
+        if (record?.sendAttempted == true && mine) {
+            court.show(next.state,left,"")
             recovery.showRetry()
             return
         }
-        val saved = record?.progress?.get("roll")?.split(',')
-        if (saved?.size == 2 && seat == next.next && !next.finished) {
-            val x = saved[0].toFloatOrNull()
-            val y = saved[1].toFloatOrNull()
-            if (x != null && y != null && x.isFinite() && y < 0 && hypot(x,y) <= 12.51f) {
-                court.show(next,left,"Resuming",nextEnd=true)
-                shoot(Bocce.launch(next.court()),floatArrayOf(x,y))
-                return
-            }
-        }
-        val replay = if (data["sender"] != me || next.finished) next.playback(data["replay"].orEmpty(),court.impacts) else null
-        if (replay != null) {
-            val score = if (next.shots%8==0) Bocce.points(next.balls) else 0
-            val before = Bocce.Turn(next.num-1,next.blue-max(0,score),next.red+min(0,score),replay.copyOf(next.balls.size-2))
-            court.show(before,left,"",nextEnd=true)
-            court.play(replay,next.balls.size,"Replay") { settled(next,key) }
-        } else ready(next)
+        val saved = if (mine) Bocce.throws(next.state,record?.progress?.get("throws").orEmpty()).orEmpty() else emptyList()
+        if (saved.isNotEmpty()) {
+            // Throws already made this turn count, even if the game was closed while they rolled.
+            thrown = saved
+            val before = saved.dropLast(1).fold(next.state) { s,t -> s.land(t.balls) }
+            court.show(before,left,"")
+            play(before,saved.last(),"Resuming",key) { advance(it) }
+        } else if (next.throws.isNotEmpty() && (data["sender"] != me || next.finished)) {
+            court.show(next.before,left,"")
+            replay(next,next.before,0,key)
+        } else ready(next.state)
     }
 
-    private fun settled(value: Bocce.Turn, key: Int) {
-        if (!alive || key != sequence) return
-        if (value.shots%8 != 0) {
-            ready(value)
-            return
+    private fun replay(value: Bocce.Turn, state: Bocce.State, index: Int, key: Int) {
+        val t = value.throws.getOrNull(index) ?: return ready(value.state)
+        play(state,t,"Replay",key) { after ->
+            court.show(after,seat.coerceAtLeast(1),"Replay")
+            court.postDelayed({ if (alive && key == sequence) replay(value,after,index+1,key) },350)
         }
-        val score = Bocce.points(value.balls)
-        val text = if (score == 0) "Tied end" else (if (score>0) "Blue" else "Red")+"  +"+abs(score)
-        court.show(value,seat.coerceAtLeast(1),text)
-        court.postDelayed({ if (alive && key==sequence) ready(value) },1600)
     }
 
-    private fun ready(value: Bocce.Turn) {
-        val active = !value.finished && value.next==seat
-        val winner = if (value.blue > value.red) 1 else 2
-        val text = when {
-            value.finished && seat == 0 -> if (winner==1) "Blue wins!" else "Red wins!"
-            value.finished -> if (seat==winner) "You win!" else "You lose"
-            seat == 0 -> "Spectating"
-            active -> "Flick up to roll"
-            else -> "Waiting for opponent…"
+    /** Rolls one throw, counts the points if it ended the end, then hands over the new board. */
+    private fun play(state: Bocce.State, t: Bocce.Throw, text: String, key: Int, done: (Bocce.State) -> Unit) {
+        val after = state.land(t.balls)
+        fun next() { if (alive && key == sequence) done(after) }
+        fun landed() {
+            if (!alive || key != sequence) return
+            if (after.end == state.end) return next()
+            val score = after.blue-state.blue-after.red+state.red
+            val side = seat.coerceAtLeast(1)
+            val who = if (seat == 0) (if (score > 0) "Blue scores" else "Red scores") else if ((score > 0) == (side == 1)) "You score" else "They score"
+            court.count(state,t.balls,if (score == 0) "Tied: no points" else "$who ${abs(score)}") { next() }
         }
-        court.show(value,seat.coerceAtLeast(1),text,active,true)
-        if (value.finished) burst.show(if (winner==seat.coerceAtLeast(1)) 1 else -1)
+        val path = Bocce.simulate(state.start(),t.vx,t.vy,court.impacts)
+        if (path == null) landed() else court.play(state,path,t.balls,text) { landed() }
     }
+
+    private fun ready(state: Bocce.State, note: String? = null) {
+        val active = !state.finished && state.next==seat
+        val left = if (active) state.left(seat) else 0
+        val text = note ?: when {
+            state.finished -> ""
+            seat == 0 -> "Spectating..."
+            active && state.jack -> "Flick the jack past the center line"
+            active -> "Your throw: $left ${if (left==1) "ball" else "balls"} left"
+            else -> ""
+        }
+        court.show(state,seat.coerceAtLeast(1),text,active)
+        when {
+            state.finished -> result(state)
+            active || seat == 0 -> status.hide()
+            else -> status.waiting()
+        }
+    }
+
+    private fun result(state: Bocce.State) =
+        status.result(if ((state.blue > state.red) == (seat != 2)) 1 else -1,seat == 0)
+
+    private fun askRetry() {
+        status.hide()
+        recovery.showRetry()
+    }
+
+    private fun board() = thrown.fold(turn!!.state) { s,t -> s.land(t.balls) }
 
     private fun shoot(start: FloatArray, velocity: FloatArray) {
-        val value = turn ?: return
-        if (value.finished || value.next != seat) return
-        val key = sequence
-        val path = Bocce.simulate(start,velocity[0],velocity[1],court.impacts) ?: return ready(value)
-        ipc.saveTurnProgress(session,mapOf("roll" to velocity.joinToString(",")))
-        val last = path.copyOfRange(path.size-start.size,path.size)
-        val updates = value.updates(last,start,velocity,me,AvatarView.buildAvatarString())
-        court.play(path,start.size,"Rolling…") {
-            if (alive && sequence==key) send(updates,false)
+        if (turn == null) return
+        val state = board()
+        if (state.finished || state.next != seat) return
+        val path = Bocce.simulate(start,velocity[0],velocity[1],court.impacts) ?: return ready(state)
+        val t = Bocce.Throw(velocity[0],velocity[1],Bocce.rest(path,start.size/2))
+        val short = state.jack && t.balls[1] >= Bocce.CENTER
+        if (!short) {
+            thrown = thrown+t
+            ipc.saveTurnProgress(session,mapOf("throws" to thrown.joinToString("~") { it.encoded() }))
         }
+        val key = sequence
+        if (short) court.play(state,path,t.balls,"Rolling…") {
+            if (alive && key == sequence) ready(state,"Too short: throw the jack again")
+        } else play(state,t,"Rolling…",key) { advance(it) }
+    }
+
+    /** Keep throwing while it's still our turn, otherwise send everything thrown. */
+    private fun advance(state: Bocce.State) {
+        val value = turn ?: return
+        if (!state.finished && state.next == seat) ready(state)
+        else send(value.updates(state,thrown,seat,me,AvatarView.buildAvatarString()),false)
     }
 
     private fun retry() {
@@ -227,7 +266,7 @@ class BocceActivity : AppCompatActivity() {
         else {
             recovery.hideRetry()
             val latest = ipc.getCurrentMessage(session)
-            if (latest["num"] == current["num"]) turn?.let { ready(it) } else receive(latest)
+            if (latest["num"] == current["num"]) { if (turn != null) advance(board()) } else receive(latest)
         }
     }
 
@@ -235,14 +274,19 @@ class BocceActivity : AppCompatActivity() {
         val base = turn ?: return
         val live = ipc.getCurrentMessage(session)
         if (live["num"] != base.num.toString() || live["id"] != current["id"]) {
-            if (live.isNotEmpty()) receive(live) else ready(base)
+            if (live.isNotEmpty()) receive(live) else askRetry()
             return
         }
         val msg = current + updates
-        val value = Bocce.read(msg) ?: return ready(base)
+        val value = Bocce.read(msg) ?: return askRetry()
         val key = ++attempt
         recovery.hideRetry()
-        court.show(value,seat,"Sending…")
+        court.show(value.state,seat,"")
+        if (value.finished) result(value.state)
+        else {
+            status.sending()
+            menu.playGameSentPending()
+        }
         val confirmed: () -> Unit = {
             runOnUiThread {
                 if (alive && attempt==key && turn===base) {
@@ -250,20 +294,22 @@ class BocceActivity : AppCompatActivity() {
                     recovery.hideRetry()
                     turn = value
                     current = msg
-                    val token = ++sequence
-                    menu.playGameSentConfirmed()
-                    court.show(value,seat,"Sent ✓")
-                    court.postDelayed({ settled(value,token) },700)
+                    thrown = emptyList()
+                    sequence++
+                    if (value.finished) result(value.state)
+                    else {
+                        menu.playGameSentConfirmed()
+                        status.sentThenWaiting()
+                    }
                 }
             }
         }
-        menu.playGameSentPending()
         val ok = if (retry) ipc.retryPendingSend(session,confirmed) else ipc.updateSession(updates,session,confirmed)
         court.postDelayed({
             if (alive && attempt==key && turn===base) {
                 val latest = ipc.getCurrentMessage(session)
                 if ((latest["num"]?.toIntOrNull() ?: 0) >= value.num) receive(latest)
-                else recovery.showRetry()
+                else askRetry()
             }
         },if (ok) 8500L else 0L)
     }
@@ -282,6 +328,7 @@ class BocceActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         court.stop()
+        status.destroy()
         burst.destroy()
         menu.destroy()
         ipc.releaseSession(session)
