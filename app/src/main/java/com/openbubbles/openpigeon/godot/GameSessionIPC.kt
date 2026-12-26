@@ -19,6 +19,7 @@ class GameSessionIPC(
     private val onBind: (GameSessionIPC) -> Unit,
 ) {
     private var gameSession: IGameSession? = null
+    private val screen = android.os.Binder()
     init { OpenPigeonLog.installContext(context) }
 
     private val lastMessages =
@@ -300,6 +301,7 @@ class GameSessionIPC(
         try {
             gameSession?.lockMsgHandle(
                 id,
+                screen,
             )
         } catch (throwable: Throwable) {
             OpenPigeonLog.w(
@@ -337,8 +339,11 @@ class GameSessionIPC(
 
     fun releaseSession(id: String) {
         if (id.isBlank()) return
-        setSuppressNotifications(id, false)
-        unlockMsgHandle(id)
+        try {
+            gameSession?.releaseSession(id, screen)
+        } catch (throwable: Throwable) {
+            OpenPigeonLog.w("GameSessionIPC", "releaseSession failed", throwable)
+        }
     }
 
     fun getSenderUUID(
@@ -400,6 +405,7 @@ class GameSessionIPC(
             service.registerCallback(
                 id,
                 ipcCallback,
+                screen,
             )
             lockMsgHandle(id)
         } catch (throwable: Throwable) {

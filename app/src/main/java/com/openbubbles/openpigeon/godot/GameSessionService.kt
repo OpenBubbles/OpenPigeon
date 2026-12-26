@@ -17,6 +17,9 @@ class GameSessionService : Service() {
 
     private val liveClients = java.util.concurrent.ConcurrentHashMap<String, IBinder>()
 
+    /** The open game screen for each session. */
+    private val owners = java.util.concurrent.ConcurrentHashMap<String, IBinder>()
+
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
 
     private val binder = object : IGameSession.Stub() {
@@ -54,13 +57,36 @@ class GameSessionService : Service() {
             gameSession.handle.setSuppressNotifications(suppress)
         }
 
-        override fun lockMsgHandle(id: String?) { main.post { MadridExtension.activeSessions[id]?.lock() } }
+        override fun lockMsgHandle(id: String, screen: IBinder) {
+            owners[id] = screen
+            main.post {
+                runCatching { MadridExtension.activeSessions[id]?.lock() }
+                    .onFailure { OpenPigeonLog.w("openpigeon-GameSessionService", "Unable to lock session=$id", it) }
+            }
+        }
+
+        override fun releaseSession(id: String, screen: IBinder) {
+            main.post {
+                val current = owners[id]
+                if (current != null && current != screen) {
+                    OpenPigeonLog.i("OPDiag", "release skipped, reopened session=$id")
+                    return@post
+                }
+                owners.remove(id)
+                liveClients.remove(id)
+                val gameSession = MadridExtension.activeSessions[id] ?: return@post
+                gameSession.messageUpdated = {}
+                runCatching { gameSession.handle.setSuppressNotifications(false) }
+                gameSession.unlock()
+            }
+        }
 
         override fun unlockMsgHandle(id: String?) { main.post { MadridExtension.activeSessions[id]?.unlock() } }
 
-        override fun registerCallback(id: String, callback: IMessageUpdatedCallback?) {
+        override fun registerCallback(id: String, callback: IMessageUpdatedCallback?, screen: IBinder) {
             val gameSession: GameSession = MadridExtension.activeSessions[id] ?: return
             onMessageUpdatedCB = callback
+            owners[id] = screen
             OpenPigeonLog.i("OPDiag", "registerCallback session=$id client=${callback?.asBinder()?.hashCode()} svc=${this@GameSessionService.hashCode()}")
 
             callback?.asBinder()?.let { client ->
@@ -70,6 +96,7 @@ class GameSessionService : Service() {
                         // :godot was SIGKILLed or crashed without unlocking; release only if still the current client.
                         if (liveClients.remove(id, client)) {
                             OpenPigeonLog.w("openpigeon-GameSessionService", "Game process died; releasing session=$id")
+                            owners.remove(id)
                             gameSession.messageUpdated = {}
                             runCatching { gameSession.handle.setSuppressNotifications(false) }
                             gameSession.unlock()

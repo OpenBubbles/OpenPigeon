@@ -362,6 +362,7 @@ class GameSession(var handle: IMessageViewHandle) {
     private var hostLocked: IMessageViewHandle? = null
     private var latestHostHandle: IMessageViewHandle? = null
     private var staleHandle: android.os.IBinder? = null
+    private companion object { const val RELEASE_DELAY_MS = 15_000L }
     private val sendTimeout = android.os.Handler(android.os.Looper.getMainLooper())
 
     fun diag(step: String) = OpenPigeonLog.i("OPDiag", "$step locked=$locked handle=${handle.asBinder().hashCode()} alive=${handle.asBinder().isBinderAlive} hostLocked=${hostLocked?.asBinder()?.hashCode()} latest=${latestMessageKey.hashCode()} handleKey=${handleMessageKey.hashCode()} cb=${messageUpdated.hashCode()}")
@@ -389,18 +390,12 @@ class GameSession(var handle: IMessageViewHandle) {
                 return false
             }
 
-            val oldLocked = hostLocked
+            hostLocked?.let(::releaseLater)
             hostLocked = newHandle
-
-            runCatching {
-                oldLocked?.unlock()
-            }.onFailure {
-                OpenPigeonLog.w(
-                    "GameSession",
-                    "Unable to unlock replaced host message handle",
-                    it,
-                )
-            }
+        } else if (!locked && hostLocked != null && hostLocked?.asBinder() != newHandle.asBinder()) {
+            // Closed game whose bubble was redrawn: the new bubble registers itself.
+            hostLocked?.let(::releaseLater)
+            hostLocked = null
         }
 
         handle = newHandle
@@ -412,11 +407,31 @@ class GameSession(var handle: IMessageViewHandle) {
         return true
     }
 
+    /**
+     * OpenBubbles only reports new turns for sessions on its registered list. Unlocking a handle
+     * always takes its session off that list, even while its bubble is still on screen, and the
+     * bubble takes it off again when it goes away. So a handle is only unlocked once its bubble
+     * has been replaced and had time to go away; until then it stays locked.
+     */
+    private fun releaseLater(old: IMessageViewHandle) {
+        sendTimeout.postDelayed({
+            synchronized(this) {
+                if (hostLocked?.asBinder() != old.asBinder()) {
+                    runCatching { old.unlock() }.onFailure {
+                        OpenPigeonLog.w("GameSession", "Unable to unlock replaced host message handle", it)
+                    }
+                    OpenPigeonLog.i("OPDiag", "released replaced handle=${old.asBinder().hashCode()}")
+                }
+            }
+        }, RELEASE_DELAY_MS)
+    }
+
     fun lock() {
         synchronized(this) {
             if (locked && hostLocked?.asBinder() == handle.asBinder()) return
-            if (hostLocked?.asBinder() != handle.asBinder()) runCatching { hostLocked?.unlock() }
+            val previous = hostLocked
             handle.lock()
+            if (previous != null && previous.asBinder() != handle.asBinder()) releaseLater(previous)
             hostLocked = handle
             locked = true
             OpenPigeonLog.i("GameSession", "Handle LOCKED ${handle.asBinder().hashCode()}")
@@ -424,15 +439,12 @@ class GameSession(var handle: IMessageViewHandle) {
         }
     }
 
+    /** The game closed. The host's handle stays locked so it keeps reporting turns; see [releaseLater]. */
     fun unlock() {
-        var lockedHandle: IMessageViewHandle? = null
-
         synchronized(this) {
             if (!locked) return
 
             locked = false
-            lockedHandle = hostLocked
-            hostLocked = null
 
             latestHostHandle
                 ?.takeIf {
@@ -445,21 +457,11 @@ class GameSession(var handle: IMessageViewHandle) {
 
             OpenPigeonLog.i(
                 "GameSession",
-                "Handle UNLOCKED ${lockedHandle?.asBinder()?.hashCode()} " +
+                "Game closed, keeping handle ${hostLocked?.asBinder()?.hashCode()} " +
                         "current=${handle.asBinder().hashCode()}"
             )
 
             diag("unlock")
-        }
-
-        runCatching {
-            lockedHandle?.unlock()
-        }.onFailure {
-            OpenPigeonLog.w(
-                "GameSession",
-                "Unable to unlock host message handle",
-                it,
-            )
         }
     }
 

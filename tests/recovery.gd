@@ -44,10 +44,10 @@ func reopen(b, old = null):
 	root.add_child(g)
 	g.appPlugin = b
 	g.my_uuid = "one"
-	g.data = {}
+	g.game_data = {}
 	g._turn_retry_ui = load("res://global/game_utils.gd").create_send_retry_overlay(g,g._retry_saved_send)
 	g._receive_game_data(b.getCurrentGameData())
-	check(g.status != "Invalid turn",id+" valid reopen")
+	check(g.status_text != "Invalid turn",id+" valid reopen")
 	return g
 
 func run() -> void:
@@ -62,48 +62,48 @@ func run() -> void:
 		var g = reopen(b)
 		match id:
 			"tictactoe":
-				g.motion.custom_step(1)
-				g._choose(2)
+				g.turn_tween.custom_step(1)
+				g._select(2)
 				g = reopen(b,g)
-				g.motion.custom_step(1)
-				check(g.result == 1 and b.sends == 0,"restored winning stroke")
-				g.motion.custom_step(4)
+				g.turn_tween.custom_step(1)
+				check(g.game_result == 1 and b.sends == 0,"restored winning stroke")
+				g.turn_tween.custom_step(4)
 			"rps":
-				g._choose(2)
+				g._select(2)
 				g = reopen(b,g)
 				check(g.selected == 2,"throw restored")
-				g._submit()
+				g._on_send_pressed()
 			"codecracker":
-				g.motion.custom_step(3)
+				g.turn_tween.custom_step(3)
 				var secrets = g.secrets.duplicate()
 				for i in 4:
-					g._tap(g.arena.position+g.arena.size*Vector2(50+92*i,511)/560)
+					g._on_board_tapped(g.board_rect.position+g.board_rect.size*Vector2(50+92*i,511)/560)
 					if i == 1:
 						g = reopen(b,g)
-						g.motion.custom_step(3)
+						g.turn_tween.custom_step(3)
 						check(g.entry == "12" and g.secrets == secrets,"auto codes and partial guess restored")
-				g._submit()
+				g._on_send_pressed()
 			"memorymatch":
 				g.deck = "ABCDEFABCDEF"
 				for i in [0,6,1,2]:
-					g._tap(g._card_rect(i).get_center())
+					g._on_board_tapped(g._get_card_rect(i).get_center())
 					if i != 2:
-						g.motion.custom_step(3)
+						g.turn_tween.custom_step(3)
 				g = reopen(b,g)
-				check(g.owners == "100000" and g.passed,"interrupted miss restored")
+				check(g.owners == "100000" and g.turn_missed,"interrupted miss restored")
 				await create_timer(1).timeout
 		check(b.sends == 1 and b.hasPendingSend(),id+" failed send saved")
 		g = reopen(b,g)
-		check(not g.active and g._turn_retry_ui.root.visible,id+" pending locks board")
+		check(not g.is_my_turn and g._turn_retry_ui.root.visible,id+" pending locks board")
 		g._retry_saved_send()
 		b.confirm()
 		g._on_send_game_complete()
-		check(g.data.num == b.message.num and not g.active and not g._turn_retry_ui.root.visible,id+" confirmed turn loaded")
+		check(g.game_data.num == b.message.num and not g.is_my_turn and not g._turn_retry_ui.root.visible,id+" confirmed turn loaded")
 		match id:
 			"tictactoe":
-				g.motion.custom_step(4)
-				check(g.ended and g.result == 1 and g.cells == "111220000","winning retry")
-			"rps": check(g._shown_pick() == 2,"confirmed throw visible")
+				g.turn_tween.custom_step(4)
+				check(g.game_ended and g.game_result == 1 and g.cells == "111220000","winning retry")
+			"rps": check(g._get_shown_pick() == 2,"confirmed throw visible")
 			"codecracker": check(g.guesses[0] == "1234","confirmed guess visible")
 			"memorymatch": check(g.owners == "100000","confirmed pair visible")
 		check(b.sends == 1 and b.retries == 1,id+" no extra send")
@@ -118,8 +118,8 @@ func timing_checks() -> void:
 	var b := Bridge.new()
 	b.message = {"id":"session","game":"tictactoe","mode":"0","player":"2","player2":"two","sender":"two","num":"1","move":""}
 	var g = reopen(b)
-	g._choose(0)
-	g._submit()
+	g._select(0)
+	g._on_send_pressed()
 	g = reopen(b,g)
 	g._retry_saved_send()
 	b.confirm()
@@ -127,16 +127,16 @@ func timing_checks() -> void:
 	check(g.cells == "100000000" and not g._turn_retry_ui.root.visible,"missing callback falls back to host")
 	b.message.merge({"num":"3","sender":"two","player":"2","map":g.cells,"move":"1,0,2"},true)
 	g._receive_game_data(b.getCurrentGameData())
-	g.motion.custom_step(1)
-	g._choose(1)
-	g._submit()
+	g.turn_tween.custom_step(1)
+	g._select(1)
+	g._on_send_pressed()
 	g._on_send_game_complete()
-	check(g._turn_retry_ui.root.visible and g.data.num == "3","late callback preserves newer pending send")
+	check(g._turn_retry_ui.root.visible and g.game_data.num == "3","late callback preserves newer pending send")
 	g._retry_saved_send()
 	b.confirm()
 	b.message.merge({"num":"5","sender":"two","player":"2","map":"110200000","move":"1,1,2"},true)
 	g._on_send_game_complete()
-	check(g.active and g.data.num == "5" and g.cells == "110220000","opponent reply ahead of confirmation")
+	check(g.is_my_turn and g.game_data.num == "5" and g.cells == "110220000","opponent reply ahead of confirmation")
 	g._on_send_game_complete()
-	check(g.active and g.data.num == "5","duplicate confirmation keeps new turn active")
+	check(g.is_my_turn and g.game_data.num == "5","duplicate confirmation keeps new turn active")
 	g.free()

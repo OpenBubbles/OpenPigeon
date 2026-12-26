@@ -59,9 +59,12 @@ import com.openbubbles.openpigeon.anagrams.AnagramsGame
 import com.openbubbles.openpigeon.archery.ArcheryGame
 import com.openbubbles.openpigeon.basketball.BasketballGame
 import com.openbubbles.openpigeon.battleship.BattleshipGame
+import com.openbubbles.openpigeon.bocce.BocceGame
 import com.openbubbles.openpigeon.checkers.CheckersGame
 import com.openbubbles.openpigeon.chess.ChessGame
+import com.openbubbles.openpigeon.codecracker.CodeCrackerGame
 import com.openbubbles.openpigeon.connect.ConnectGame
+import com.openbubbles.openpigeon.cornhole.CornholeGame
 import com.openbubbles.openpigeon.crazy8.Crazy8Game
 import com.openbubbles.openpigeon.darts.DartsGame
 import com.openbubbles.openpigeon.dots.DotsGame
@@ -70,15 +73,19 @@ import com.openbubbles.openpigeon.golf.GolfGame
 import com.openbubbles.openpigeon.gomoku.GomokuGame
 import com.openbubbles.openpigeon.knockout.KnockoutGame
 import com.openbubbles.openpigeon.mancala.MancalaGame
+import com.openbubbles.openpigeon.memorymatch.MemoryMatchGame
 import com.openbubbles.openpigeon.paintball.PaintGame
 import com.openbubbles.openpigeon.pong.PongGame
 import com.openbubbles.openpigeon.pool.NineBallGame
 import com.openbubbles.openpigeon.pool.PoolGame
 import com.openbubbles.openpigeon.questions.QuestionsGame
 import com.openbubbles.openpigeon.reversi.ReversiGame
+import com.openbubbles.openpigeon.rps.RpsGame
 import com.openbubbles.openpigeon.settings.AvatarSettingsActivity
 import com.openbubbles.openpigeon.shuffle.ShuffleGame
+import com.openbubbles.openpigeon.skeeball.SkeeballGame
 import com.openbubbles.openpigeon.tanks.TanksGame
+import com.openbubbles.openpigeon.tictactoe.TicTacToeGame
 import com.openbubbles.openpigeon.util.OpenPigeonLog
 import com.openbubbles.openpigeon.wordbites.WordbitesGame
 import com.openbubbles.openpigeon.wordgames.WordGames
@@ -139,11 +146,13 @@ class MadridExtension(val context: Context) : IMadridExtension.Stub() {
             ReversiGame(),
             NineBallGame(),
             QuestionsGame(),
-            AndroidGame("tictactoe", "Tic-Tac-Toe", R.drawable.tictactoe, listOf("Classic", "Ultimate", "Vanishing")),
-            AndroidGame("rps", "Rock Paper Scissors", R.drawable.rps, listOf("Best of 3", "Best of 5")),
-            AndroidGame("codecracker", "Code Cracker", R.drawable.codecracker, listOf("Classic", "Hard", "Auto 4", "Auto 5")),
-            AndroidGame("memorymatch", "Memory Match", R.drawable.memorymatch, listOf("4 × 3", "4 × 4", "6 × 4")),
-            AndroidGame("bocce", "Bocce", R.drawable.bocce, listOf("First to 7")),
+            TicTacToeGame(),
+            RpsGame(),
+            CodeCrackerGame(),
+            MemoryMatchGame(),
+            BocceGame(),
+            CornholeGame(),
+            SkeeballGame(),
             WordHuntGame(), //Marked Hidden as inside Word Games Wrapper
             AnagramsGame(), //Marked Hidden as inside Word Games Wrapper
             WordbitesGame() //Marked Hidden as inside Word Games Wrapper
@@ -327,6 +336,8 @@ class MadridExtension(val context: Context) : IMadridExtension.Stub() {
         OpenPigeonLog.i("Session", message.session.toString())
         if (game != null ) {
             noteRecentGame(context, game.getName())
+            // The host drops a tapped handle as soon as this returns unless it's locked by then.
+            session.lock()
             val intent = Intent(context, game.gameClass())
                 .apply {
                     putExtra("SESSION", message.session)
@@ -467,9 +478,9 @@ fun RenderKeyboardGame(
                 ImageProvider(game.gamePoster(null)),
                 contentDescription = game.displayName(),
                 modifier = tile.cornerRadius(5.dp),
-                contentScale = if (game is AndroidGame) ContentScale.Fit else ContentScale.Crop,
+                contentScale = if (game is AndroidOnlyGame) ContentScale.Fit else ContentScale.Crop,
             )
-            if (game is AndroidGame && game.androidOnly) {
+            if (game is AndroidOnlyGame) {
                 Box(modifier = tile.cornerRadius(5.dp), contentAlignment = Alignment.BottomCenter) {
                     Image(ImageProvider(R.drawable.android_only), "Android only", modifier = GlanceModifier.fillMaxWidth().height((side * 0.16f).dp), contentScale = ContentScale.FillBounds)
                 }

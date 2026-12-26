@@ -49,7 +49,16 @@ add_library(${CMAKE_PROJECT_NAME} SHARED
         golf/GolfBall.cpp
         golf/GolfContactListener.cpp
 
+        # Bocce
         bocce/BocceJNI.cpp
+
+        # Cornhole
+        cornhole/CornholeJNI.cpp
+        cornhole/CornholeTable.cpp
+
+        # Skee-Ball
+        skeeball/SkeeballJNI.cpp
+        skeeball/SkeeballTable.cpp
 
         # Shuffle
         shuffle/ShuffleJNI.cpp
