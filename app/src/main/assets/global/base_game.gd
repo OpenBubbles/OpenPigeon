@@ -107,8 +107,13 @@ func _reveal_startup_after_layout() -> void:
 		_startup_cover.queue_free()
 		_startup_cover = null
 
+func _scale_status_labels() -> void:
+	GameUtils.scale_status_labels(self)
+
 func _ready() -> void:
 	_create_startup_cover()
+	_scale_status_labels()
+	get_viewport().size_changed.connect(_scale_status_labels)
 
 	if Engine.has_singleton("OpenPigeonMedia"):
 		mediaPlugin = Engine.get_singleton("OpenPigeonMedia")
@@ -221,7 +226,34 @@ func _ready() -> void:
 		else:
 			_queue_startup_reveal()
 
+# For games without their own landscape layout: a shorter canvas makes everything
+# on it bigger. The game puts its landscape spacing in _on_landscape_canvas_changed.
+var _landscape_canvas_height := 0
+var _original_canvas_size := Vector2i.ZERO
+
+func use_landscape_canvas(height: int) -> void:
+	_landscape_canvas_height = height
+	_original_canvas_size = get_window().content_scale_size
+	get_window().size_changed.connect(_fit_landscape_canvas, CONNECT_DEFERRED)
+	_fit_landscape_canvas()
+
+func _fit_landscape_canvas() -> void:
+	if not is_inside_tree():
+		return
+	var window := get_window()
+	# Only screens wide enough to fit the 648 wide content plus something beside it.
+	var use_it := window.size.x > window.size.y * 1.6
+	var target := Vector2i(_original_canvas_size.x, _landscape_canvas_height) if use_it else _original_canvas_size
+	if window.content_scale_size != target:
+		window.content_scale_size = target
+	_on_landscape_canvas_changed(use_it)
+
+func _on_landscape_canvas_changed(_active: bool) -> void:
+	pass
+
 func _exit_tree() -> void:
+	if _landscape_canvas_height > 0:
+		get_window().content_scale_size = _original_canvas_size
 	SettingsManager.suppress_avatar_changed = false
 	GameUtils.stop_sfx(self)
 	GameUtils.stop_music(self)

@@ -1330,6 +1330,9 @@ func _finalize_avatar_responsive_layout(
 	):
 		return
 
+	if left_color != right_color:
+		update_color_selector_states()
+
 	var avatar_buttons: Array[TextureButton] = [
 		player_avatar_display,
 		opp_avatar_display,

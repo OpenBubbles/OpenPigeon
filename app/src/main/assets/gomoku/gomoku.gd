@@ -82,6 +82,7 @@ const GOMOKU_BASE_AVATAR_SIZE := Vector2(
 )
 
 const GOMOKU_BASE_TOP_HUD_HEIGHT := 150.0
+const GOMOKU_BASE_BOWL_SIZE := Vector2(150.0, 150.0)
 const GOMOKU_BASE_BOTTOM_HEIGHT := 150.0
 
 const GOMOKU_BASE_SIDE_MARGIN := 40.0
@@ -134,16 +135,6 @@ var _gomoku_layout_generation := 0
 
 var _gomoku_current_avatar_scale := 1.0
 var _gomoku_current_board_scale := 1.0
-
-var _gomoku_base_player_bowl_size := Vector2(
-	140.0,
-	90.0,
-)
-
-var _gomoku_base_opponent_bowl_size := Vector2(
-	140.0,
-	90.0,
-)
 
 var _current_tile_px: float = float(TILE_PX)
 var _current_board_margin_px: float = 32.0
@@ -2002,12 +1993,6 @@ func _initialize_gomoku_responsive_layout() -> void:
 
 	await get_tree().process_frame
 
-	if PlayerBowl.size.x > 1.0 and PlayerBowl.size.y > 1.0:
-		_gomoku_base_player_bowl_size = PlayerBowl.size
-
-	if OppBowl.size.x > 1.0 and OppBowl.size.y > 1.0:
-		_gomoku_base_opponent_bowl_size = OppBowl.size
-
 	var viewport := get_viewport()
 
 	if viewport == null:
@@ -2492,12 +2477,12 @@ func _apply_gomoku_avatar_and_tray_layout(
 	)
 	
 	PlayerBowl.custom_minimum_size = (
-		_gomoku_base_player_bowl_size *
+		GOMOKU_BASE_BOWL_SIZE *
 		avatar_scale
 	)
 
 	OppBowl.custom_minimum_size = (
-		_gomoku_base_opponent_bowl_size *
+		GOMOKU_BASE_BOWL_SIZE *
 		avatar_scale
 	)
 
@@ -2636,11 +2621,11 @@ func _restore_gomoku_portrait_layout() -> void:
 	)
 
 	PlayerBowl.custom_minimum_size = (
-		_gomoku_base_player_bowl_size
+		GOMOKU_BASE_BOWL_SIZE
 	)
 
 	OppBowl.custom_minimum_size = (
-		_gomoku_base_opponent_bowl_size
+		GOMOKU_BASE_BOWL_SIZE
 	)
 
 	gomoku_bottom_controls_margin.add_theme_constant_override(

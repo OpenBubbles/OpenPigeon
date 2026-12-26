@@ -386,6 +386,69 @@ static func _ensure_sfx_bus() -> void:
 	AudioServer.set_bus_name(bus_index, SFX_BUS_NAME)
 	AudioServer.set_bus_send(bus_index, "Master")
 
+# ---------- Landscape text size ----------
+
+const STATUS_LABEL_FONT_SIZE := 25.0
+const PORTRAIT_CANVAS_WIDTH := 648.0
+
+# The whole canvas shrinks to fit the short side in landscape. This is how much
+# bigger something has to be drawn there to look the same size as in portrait.
+static func landscape_text_scale(canvas_size: Vector2) -> float:
+	if canvas_size.x <= canvas_size.y:
+		return 1.0
+	return maxf(canvas_size.y / PORTRAIT_CANVAS_WIDTH, 1.0)
+
+# Keeps the "Waiting", "Sent" and win/loss labels readable in landscape.
+static func scale_status_labels(game: Control) -> void:
+	var font_size := roundi(
+		STATUS_LABEL_FONT_SIZE * landscape_text_scale(game.get_viewport_rect().size)
+	)
+	for label_name in ["%waitingLabel", "%SentLabel", "%WinLossLabel"]:
+		var label := game.get_node_or_null(label_name) as Label
+		if label != null:
+			label.add_theme_font_size_override("font_size", font_size)
+
+# Scales an avatar and the space it takes up in its container.
+static func scale_avatar(avatar: Control, factor: float) -> void:
+	if not is_instance_valid(avatar):
+		return
+	if not avatar.has_meta("base_size"):
+		avatar.set_meta("base_size", avatar.get_combined_minimum_size())
+	var scaled := Vector2(avatar.get_meta("base_size")) * factor
+	avatar.custom_minimum_size = scaled
+	# The win animation puts the avatar in a wrapper that holds its space instead.
+	var parent := avatar.get_parent() as Control
+	if parent != null and parent.name.ends_with("_Wrap"):
+		parent.custom_minimum_size = scaled
+	var preview := avatar.get_node_or_null("SubViewportContainer") as SubViewportContainer
+	if preview != null:
+		preview.pivot_offset = Vector2(48.0, 140.0) # bottom center
+		preview.scale = Vector2.ONE * factor
+
+# Spacing the word games share: intro card, score screen and spectator title.
+static func fit_word_game_screens(
+	game: Control,
+	intro_margin: MarginContainer,
+	avatars: Array,
+	word_lists: Array,
+	landscape: bool
+) -> void:
+	var canvas := game.get_viewport_rect().size
+	var side := roundi(maxf((canvas.x - 528.0) * 0.5, 60.0))
+	intro_margin.add_theme_constant_override("margin_left", side)
+	intro_margin.add_theme_constant_override("margin_right", side)
+
+	var score_margin := game.get_node("ScoreScreen/MarginContainer") as MarginContainer
+	for edge in ["margin_top", "margin_bottom"]:
+		score_margin.add_theme_constant_override(edge, 20 if landscape else 100)
+	for list: Control in word_lists:
+		list.custom_minimum_size.y = 460.0 if landscape else 550.0
+	for avatar in avatars:
+		scale_avatar(avatar, landscape_text_scale(canvas))
+
+	var spec_label := game.get_node("%SpecLabel") as Label
+	spec_label.position.x = (canvas.x - PORTRAIT_CANVAS_WIDTH) * 0.5
+
 # ---------- "Sent" label ----------
 
 # Shows "Sent", ticks it and fades it out, then calls on_finished.

@@ -15,7 +15,7 @@ const DART_HIT_SFX := preload("res://global/audio/dart_hit.wav")
 @onready var you_label: Label = %YouLabel
 @onready var darts_menu_button: Button = %MenuButton
 
-const DARTS_LANDSCAPE_UI_SCALE: float = 1.5
+const DARTS_LANDSCAPE_UI_SCALE: float = 1.8
 const DARTS_LANDSCAPE_LABEL_SCALE: float = 1.8
 const DARTS_LANDSCAPE_BUTTON_SCALE: float = 1.8
 @export var camera_fit_margin: float = 1.5

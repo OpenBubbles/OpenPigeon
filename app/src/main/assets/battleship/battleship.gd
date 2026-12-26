@@ -1356,7 +1356,7 @@ func _set_avatar_display_shown(display: Control, should_show: bool) -> void:
 	display.modulate = m
 
 const BS_LANDSCAPE_ROTATION := -90.0
-const BS_LANDSCAPE_UI_SCALE := 1.5
+const BS_LANDSCAPE_UI_SCALE := 1.8
 const BS_BOARD_BASE := 512.0
 const BS_BOARD_HEIGHT_FRACTION := 0.8
 
@@ -1374,7 +1374,9 @@ func _fit_center_label(l: Label) -> void:
 	l.offset_bottom = m.y * 0.5
 	l.pivot_offset = m * 0.5
 
+# Portrait position of each pinned control, and the portrait screen it was measured on.
 var _pin_homes: Dictionary = {}
+var _pin_homes_canvas := Vector2.ZERO
 
 var _pins_ready := false
 
@@ -1386,10 +1388,54 @@ func _pinned_nodes() -> Array:
 		p1_avatar_display, p2_avatar_display
 	]
 
+var _measuring_pins := false
+
+func _portrait_canvas_size() -> Vector2:
+	var vp := get_viewport_rect().size
+	if vp.x <= vp.y:
+		return vp
+	var window := Vector2(get_window().size)
+	var portrait := Vector2(window.y, window.x)
+	var base := Vector2(get_window().content_scale_size)
+	return portrait / minf(portrait.x / base.x, portrait.y / base.y)
+
+func _lay_out_battle_area(vp: Vector2, land: bool, portrait_size: Vector2) -> void:
+	battle_area_root.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	if land:
+		var want := Vector2(vp.y, vp.x)
+		var mins := battle_area_root.get_combined_minimum_size()
+		var actual := Vector2(maxf(want.x, mins.x), maxf(want.y, mins.y))
+		battle_area_root.size = actual
+		battle_area_root.pivot_offset = actual * 0.5
+		battle_area_root.rotation_degrees = BS_LANDSCAPE_ROTATION
+		battle_area_root.position = (vp - actual) * 0.5
+		return
+
+	battle_area_root.rotation_degrees = 0.0
+	battle_area_root.pivot_offset = Vector2.ZERO
+	battle_area_root.size = portrait_size
+	battle_area_root.position = Vector2.ZERO
+
 func _prepare_pins() -> void:
 	if _pins_ready:
 		return
 	_pins_ready = true
+	_measuring_pins = true
+
+	# Homes are portrait positions, so measure them in portrait even when the
+	# game was opened in landscape.
+	var land := _is_landscape()
+	var boards := $PanelContainer as Control
+	_pin_homes_canvas = _portrait_canvas_size()
+	if land:
+		modulate.a = 0.0
+		_lay_out_battle_area(get_viewport_rect().size, false, _pin_homes_canvas)
+		boards.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		boards.size = _pin_homes_canvas
+		boards.position = Vector2.ZERO
+
+	# Loading the turn shows and hides these, so wait for that to finish first.
+	await get_tree().process_frame
 
 	var hidden: Array = []
 	for c in _pinned_nodes():
@@ -1398,7 +1444,6 @@ func _prepare_pins() -> void:
 			c.modulate.a = 0.0
 			c.visible = true
 
-	await get_tree().process_frame
 	await get_tree().process_frame
 
 	for c in _pinned_nodes():
@@ -1416,7 +1461,12 @@ func _prepare_pins() -> void:
 			c.visible = false
 			c.modulate.a = entry[1]
 
-	_apply_responsive_ui()
+	if land:
+		boards.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	_measuring_pins = false
+	await _apply_responsive_ui()
+	modulate.a = 1.0
 
 func _capture_pin_home(_c: Control) -> void:
 	pass
@@ -1438,8 +1488,14 @@ func _pin_to_root(c: Control, anchor: Vector2, off: Vector2, sz: Vector2) -> voi
 func _unpin_from_root(c: Control) -> void:
 	if not _pin_homes.has(c):
 		return
+	# Keep the same distance from the nearest edge if the screen size changed.
 	var r: Rect2 = _pin_homes[c]
-	_pin_to_root(c, Vector2.ZERO, r.position, r.size)
+	var center := r.get_center() / _pin_homes_canvas
+	var anchor := Vector2(
+		0.0 if center.x < 0.4 else (1.0 if center.x > 0.6 else 0.5),
+		0.0 if center.y < 0.5 else 1.0
+	)
+	_pin_to_root(c, anchor, r.position - _pin_homes_canvas * anchor, r.size)
 
 var _avatar_rects: Dictionary = {}
 
@@ -1460,17 +1516,16 @@ func _refresh_action_controls() -> void:
 	await get_tree().process_frame
 	var land := _is_landscape()
 	var s := BS_LANDSCAPE_UI_SCALE if land else 1.0
-	var counter := -BS_LANDSCAPE_ROTATION if land else 0.0
 	choose_target_label.add_theme_font_size_override("font_size", int(28.0 * s))
 	if is_instance_valid(start_button):
-		start_button.reset_size()
-		start_button.pivot_offset = start_button.size * 0.5
-		start_button.rotation_degrees = counter
+		start_button.add_theme_font_size_override("font_size", int(32.0 * s))
 	if is_instance_valid(fire_button):
 		fire_button.add_theme_font_size_override("font_size", int(32.0 * s))
 
 func _apply_responsive_ui() -> void:
 	await get_tree().process_frame
+	if _measuring_pins:
+		return # _prepare_pins calls this again when it is done
 	var vp := get_viewport_rect().size
 	var land := vp.x > vp.y
 	var s := BS_LANDSCAPE_UI_SCALE if land else 1.0
@@ -1480,14 +1535,7 @@ func _apply_responsive_ui() -> void:
 	_ui_was_land = land_i
 
 	if land:
-		battle_area_root.set_anchors_preset(Control.PRESET_TOP_LEFT)
-		var want := Vector2(vp.y, vp.x)
-		var mins := battle_area_root.get_combined_minimum_size()
-		var actual := Vector2(maxf(want.x, mins.x), maxf(want.y, mins.y))
-		battle_area_root.size = actual
-		battle_area_root.pivot_offset = actual * 0.5
-		battle_area_root.rotation_degrees = BS_LANDSCAPE_ROTATION
-		battle_area_root.position = (vp - actual) * 0.5
+		_lay_out_battle_area(vp, true, vp)
 	else:
 		battle_area_root.rotation_degrees = 0.0
 		battle_area_root.pivot_offset = Vector2.ZERO
@@ -1545,6 +1593,9 @@ func _apply_responsive_ui() -> void:
 		_capture_pin_home(fire_button)
 		_pin_to_root(fire_button, Vector2(1.0, 0.5),
 			Vector2(-gutter_c - lbl.x * 0.5, -42.0), Vector2(lbl.x, 84.0))
+		var start_w := gutter_w * 0.75
+		_pin_to_root(start_button, Vector2(1.0, 0.5),
+			Vector2(-gutter_c - start_w * 0.5, -42.0), Vector2(start_w, 84.0))
 	else:
 		_unpin_from_root(rules_button)
 		_unpin_from_root(settings_button)
@@ -1552,6 +1603,7 @@ func _apply_responsive_ui() -> void:
 		_unpin_from_root(state)
 		_unpin_from_root(choose_target_label)
 		_unpin_from_root(fire_button)
+		_unpin_from_root(start_button)
 		for a in [my_avatar, _get_opp_avatar_display()]:
 			if is_instance_valid(a):
 				a.custom_minimum_size = Vector2(96.0, 90.0)
@@ -1559,8 +1611,8 @@ func _apply_responsive_ui() -> void:
 				if prev != null:
 					prev.scale = Vector2.ONE
 				_unpin_from_root(a)
-	_unpin_from_root(p1_you_label)
-	_unpin_from_root(p2_you_label)
+		_unpin_from_root(p1_you_label)
+		_unpin_from_root(p2_you_label)
 
 	rules_button.custom_minimum_size = bsz
 	settings_button.custom_minimum_size = bsz
@@ -2129,6 +2181,13 @@ func _swap_to_opponent_board(reverse: bool = false) -> void:
 		print("[SWAP] choose_target_label fade-in tween started.")
 
 	_on_opponent_board = not reverse
+
+	# Rotated mid-slide: the positions saved at the start no longer fit the screen.
+	if get_viewport_rect().size != screen_rect.size:
+		for container in [myBoardContainer, theirBoardContainer]:
+			(container.get_parent() as Container).queue_sort()
+		_apply_responsive_ui()
+
 	print("[SWAP] === _swap_to_opponent_board END ===\n")
 
 func _update_you_labels(show_you: bool = true) -> void:

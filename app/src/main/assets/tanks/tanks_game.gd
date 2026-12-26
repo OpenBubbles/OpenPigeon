@@ -173,7 +173,7 @@ func _ensure_core() -> void:
 	core.outbound_ready.connect(_send_payload)
 	core.opponent_avatar_ready.connect(_on_opponent_avatar_received)
 
-const TANKS_LANDSCAPE_UI_SCALE := 1.5
+const TANKS_LANDSCAPE_UI_SCALE := 1.8
 const TANKS_LANDSCAPE_WIND_SCALE := 1.25
 
 func _ui_scale() -> float:
@@ -206,6 +206,12 @@ func _apply_responsive_ui() -> void:
 		_fit_center_label(l)
 
 	opp_label_spacer.custom_minimum_size.y = 26.0 * s
+
+	power_label.add_theme_font_size_override("normal_font_size", int(24.0 * s))
+	power_slider.custom_minimum_size = Vector2(300.0 * s, 70.0)
+	fire_button.add_theme_font_size_override("font_size", int(26.0 * s))
+	if is_instance_valid(_aim_label):
+		_aim_label.add_theme_font_size_override("font_size", int(16.0 * s))
 
 	var avatar := Vector2(96.0, 90.0) * s
 	for a in [player_avatar_display, opp_avatar_display]:
@@ -531,6 +537,38 @@ func _on_resized() -> void:
 	if is_instance_valid(sky):
 		sky.set_view_size(size)
 	_apply_responsive_ui()
+	_replace_board_after_resize()
+
+# The board is drawn in screen pixels, so everything on it has to move when the
+# screen changes shape. Aim and power stay as the player left them.
+func _replace_board_after_resize() -> void:
+	await get_tree().process_frame
+
+	if core == null or core.current_board.is_empty() or not is_instance_valid(terrain):
+		return
+
+	terrain.apply_board(float(core.current_board.get("height", 0.0)), false)
+
+	if is_instance_valid(sky):
+		sky.set_terrain_height(terrain.base_y)
+
+	_apply_view_flip()
+	_apply_tank_size()
+	_place_tanks(core.current_board)
+	_update_aim_label_position()
+
+	for child in get_children():
+		if child is TankBullet and is_instance_valid(child.shooter):
+			child.move_origin(_get_shot_spawn_screen_position(child.shooter, child.launch_angle))
+
+func _place_tanks(board: Dictionary) -> void:
+	for entry in [[tank_p1, "tank1x"], [tank_p2, "tank2x"]]:
+		var tank: Tank = entry[0]
+		if not is_instance_valid(tank):
+			continue
+		var x := _game_x_to_screen_x(float(board.get(entry[1], 0.0)))
+		var y := terrain.get_surface_y_at_screen_x(x)
+		tank.position = Vector2(x, y - tank.get_bottom_offset_px())
 
 func _on_opponent_avatar_received(avatar_data: Dictionary) -> void:
 	if avatar_data.is_empty():
@@ -656,20 +694,7 @@ func _apply_tanks_from_board(board: Dictionary) -> void:
 		
 	_apply_tank_size()
 
-	var tank1x: float = float(board.get("tank1x", 0.0))
-	var tank2x: float = float(board.get("tank2x", 0.0))
-
-	var x1: float = _game_x_to_screen_x(tank1x)
-	var x2: float = _game_x_to_screen_x(tank2x)
-
-	var y1: float = terrain.get_surface_y_at_screen_x(x1)
-	var y2: float = terrain.get_surface_y_at_screen_x(x2)
-
-	var off1: float = tank_p1.get_bottom_offset_px()
-	var off2: float = tank_p2.get_bottom_offset_px()
-
-	tank_p1.position = Vector2(x1, y1 - off1)
-	tank_p2.position = Vector2(x2, y2 - off2)
+	_place_tanks(board)
 
 	var r1: float = float(board.get("tank1rot", 0.0))
 	var r2: float = float(board.get("tank2rot", 0.0))
@@ -1330,6 +1355,8 @@ class TankBullet extends Node2D:
 	signal impact(target_hit: String)
 
 	var game: TanksGame
+	var shooter: Tank
+	var launch_angle: float = 0.0
 	var origin_screen_position: Vector2 = Vector2.ZERO
 	var position_units: Vector2 = Vector2.ZERO
 	var velocity_units: Vector2 = Vector2.ZERO
@@ -1413,6 +1440,12 @@ class TankBullet extends Node2D:
 			total += _trail.get_point_position(i - 1).distance_to(_trail.get_point_position(i))
 
 		return total
+
+	# The screen changed shape mid-flight: continue from the same board position.
+	func move_origin(new_origin: Vector2) -> void:
+		origin_screen_position = new_origin
+		global_position = origin_screen_position + game._units_vec_to_screen_delta(position_units)
+		_trail.clear_points()
 
 	func _step_simulation() -> void:
 
@@ -1664,6 +1697,8 @@ func _execute_shot(player_idx: int, rot_rad: float, power_01: float, wind_val: f
 
 	var bullet := TankBullet.new()
 	bullet.game = self
+	bullet.shooter = tank
+	bullet.launch_angle = launch_angle
 	bullet.origin_screen_position = muzzle_pos
 	bullet.global_position = bullet.origin_screen_position
 	bullet.position_units = Vector2.ZERO

@@ -198,7 +198,21 @@ func _set_game_language(raw_language: String) -> void:
 			"_begin_background_word_precompute"
 		)
 
+func _on_landscape_canvas_changed(active: bool) -> void:
+	GameUtils.fit_word_game_screens(
+		self,
+		$IntroScreen/IntroMarginContainer,
+		[%PlayerAvatarDisplay, player_score_avatar_display, opp_avatar_display],
+		[player_word_list.get_parent(), opp_word_list.get_parent()],
+		active
+	)
+	# The board fills the height, so the score moves beside it.
+	%MainScoreBoxContainer.size_flags_horizontal = (
+		Control.SIZE_SHRINK_BEGIN if active else Control.SIZE_SHRINK_CENTER
+	)
+
 func _on_game_ready() -> void:
+	use_landscape_canvas(900)
 	OpLog.game_opened(LOG_TAG, ["localMode=", appPlugin == null, " uuid=", my_uuid])
 	if is_instance_valid(start_button):
 		if not start_button.pressed.is_connected(_on_start_button_pressed):

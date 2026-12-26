@@ -1200,9 +1200,6 @@ func _apply_checkers_responsive_layout() -> void:
 			send_size.y,
 		)
 
-		turn_hint_label.custom_minimum_size = hint_size
-		turn_hint_label.size = hint_size
-
 		turn_hint_label.add_theme_font_size_override(
 			"font_size",
 			maxi(
@@ -1213,6 +1210,9 @@ func _apply_checkers_responsive_layout() -> void:
 				1,
 			),
 		)
+
+		turn_hint_label.custom_minimum_size = hint_size
+		turn_hint_label.size = hint_size
 
 	# ---------------------------------------------------------
 	# Landscape positioning or portrait restoration

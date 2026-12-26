@@ -136,7 +136,23 @@ func _set_game_language(raw_language: String) -> void:
 		dictionary_path
 	])
 
+func _on_landscape_canvas_changed(active: bool) -> void:
+	GameUtils.fit_word_game_screens(
+		self,
+		$IntroScreen/MarginContainer,
+		[%PlayerAvatarDisplay, player_score_avatar_display, opp_avatar_display],
+		[player_word_list.get_parent(), opp_word_list.get_parent()],
+		active
+	)
+	var side := maxi(20, roundi((get_viewport_rect().size.x - 648.0) * 0.5) + 20)
+	var game_margin := $GameScreen/MarginContainer as MarginContainer
+	game_margin.add_theme_constant_override("margin_left", side)
+	game_margin.add_theme_constant_override("margin_right", side)
+	game_margin.add_theme_constant_override("margin_bottom", 60 if active else 200)
+	game_screen.refit_tiles()
+
 func _on_game_ready() -> void:
+	use_landscape_canvas(900)
 	OpLog.game_opened(LOG_TAG, ["localMode=", appPlugin == null, " uuid=", my_uuid])
 	if not start_button.pressed.is_connected(_on_start_button_pressed):
 		start_button.pressed.connect(_on_start_button_pressed)

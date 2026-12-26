@@ -170,6 +170,10 @@ func _apply_responsive_ui() -> void:
 	bottom_bar.offset_top = -94.0 * s
 
 	await get_tree().process_frame
+	# It couldn't shrink until the contents above had been resized.
+	game_area_root.size = Vector2(vp.y, vp.x) if land else vp
+	game_area_root.pivot_offset = game_area_root.size * 0.5
+	game_area_root.position = (vp - game_area_root.size) * 0.5
 	for c in [player_avatar_display, you_label, opp_avatar_display, spec_label]:
 		c.pivot_offset = c.size * 0.5
 		c.rotation_degrees = _counter_rotation()

@@ -192,7 +192,7 @@ const CUPPONG_CAM_REPLAY := Vector3(
 )
 
 # Landscape UI sizing.
-const CUPPONG_LANDSCAPE_UI_SCALE: float = 1.5
+const CUPPONG_LANDSCAPE_UI_SCALE: float = 1.8
 const CUPPONG_LANDSCAPE_BUTTON_SCALE: float = 1.8
 const CUPPONG_LANDSCAPE_LABEL_SCALE: float = 1.8
 

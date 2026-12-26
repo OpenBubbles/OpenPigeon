@@ -2127,6 +2127,17 @@ func _apply_connect_responsive_layout() -> void:
 
 		avatar_button.scale = Vector2.ONE
 		avatar_button.custom_minimum_size = avatar_size
+
+		var internal_preview := (
+			avatar_button.get_node_or_null(
+				"SubViewportContainer",
+			) as SubViewportContainer
+		)
+
+		if internal_preview != null:
+			internal_preview.pivot_offset = Vector2(48.0, 140.0)
+			internal_preview.scale = Vector2.ONE * avatar_scale
+
 		avatar_button.queue_redraw()
 
 	var piece_icon_size := (

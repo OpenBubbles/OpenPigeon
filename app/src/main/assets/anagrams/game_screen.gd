@@ -709,6 +709,17 @@ func _create_picked_slots() -> void:
 		picked_row.add_child(wrapper)
 		picked_buttons.append(tile)
 
+# The rows can't get narrower than their tiles, so shrink the tiles before measuring.
+func refit_tiles() -> void:
+	if source_buttons.is_empty():
+		return
+	for btn in source_buttons + picked_buttons:
+		btn.custom_minimum_size = Vector2.ZERO
+		_get_wrapper_for_button(btn).custom_minimum_size = Vector2.ZERO
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_update_tile_sizes()
+
 func _update_tile_sizes() -> void:
 	var count: int = letters.length()
 	if count <= 0:

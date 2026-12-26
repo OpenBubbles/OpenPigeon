@@ -33,7 +33,7 @@ var _should_play_replay: bool = true
 
 var _top_bar_inited: bool = false
 
-const ARCHERY_LANDSCAPE_UI_SCALE := 1.5
+const ARCHERY_LANDSCAPE_UI_SCALE := 1.8
 const ARCHERY_LANDSCAPE_LABEL_SCALE := 1.8
 const ARCHERY_LANDSCAPE_BUTTON_SCALE := 2.4
 
