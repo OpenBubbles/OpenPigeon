@@ -2578,56 +2578,9 @@ func _show_result_from_state(state: String, spectator_winner_player: int = 0) ->
 		.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 
 func _apply_winner_payload(winner_payload: String, p1_id: String = "", p2_id: String = "") -> void:
-	OpLog.event(LOG_TAG, [
-		"apply_winner_payload payload=", winner_payload,
-		" p1=", p1_id,
-		" p2=", p2_id,
-		" my_uuid=", my_uuid,
-		" spectator=", spectator_mode
-	])
-
-	var parts := winner_payload.split("|", false)
-
-	if parts.size() < 2:
-		OpLog.w(LOG_TAG, ["bad_winner_payload payload=", winner_payload])
-		return
-
-	var sender_uuid := String(parts[0])
-	var sender_state := String(parts[1])
-
-	if sender_state == "0":
-		_show_result_from_state("0")
-		return
-
-	var local_state := sender_state
-	var winning_player := 0
-
-	if spectator_mode:
-		var sender_player := 0
-
-		if sender_uuid == p1_id:
-			sender_player = 1
-		elif sender_uuid == p2_id:
-			sender_player = 2
-
-		winning_player = sender_player
-
-		if sender_state == "-1":
-			winning_player = 2 if sender_player == 1 else 1
-
-		local_state = "1" if winning_player == 1 else "-1"
-	else:
-		if sender_uuid != my_uuid:
-			local_state = "-1" if sender_state == "1" else "1"
-
-	OpLog.i(LOG_TAG, [
-		"winner_resolved sender_uuid=", sender_uuid,
-		" sender_state=", sender_state,
-		" local_state=", local_state,
-		" winning_player=", winning_player
-	])
-
-	_show_result_from_state(local_state, winning_player)
+	var result := GameUtils.resolve_winner(LOG_TAG, winner_payload, my_uuid, spectator_mode, p1_id, p2_id)
+	if not result.is_empty():
+		_show_result_from_state(result["state"], result["winning_player"])
 
 func check_win() -> bool:
 	if game_over:
@@ -2669,13 +2622,7 @@ func _show_sent_label_immediately() -> void:
 
 	stop_waiting_animation()
 
-	if sent_label_tween and sent_label_tween.is_running():
-		sent_label_tween.kill()
-
-	sent_label.text = "Sent"
-	sent_label.visible = true
-	sent_label.modulate.a = 1.0
-	sent_label.scale = Vector2.ONE
+	GameUtils.show_sent_label(sent_label, sent_label_tween)
 
 func _on_wordbites_send_complete() -> void:
 	recovery_pending_send = false
@@ -2683,76 +2630,14 @@ func _on_wordbites_send_complete() -> void:
 	if game_over or not is_instance_valid(sent_label):
 		return
 
-	if sent_label_tween and sent_label_tween.is_running():
-		sent_label_tween.kill()
+	sent_label_tween = GameUtils.confirm_sent_label(self, sent_label, sent_label_tween, _on_sent_animation_finished)
 
-	sent_label.text = "Sent ✔"
-	sent_label.visible = true
-	sent_label.modulate.a = 1.0
-
-	sent_label_tween = create_tween()
-	sent_label_tween.tween_interval(2.0)
-	sent_label_tween.tween_property(sent_label, "modulate:a", 0.0, 0.5)
-	sent_label_tween.tween_callback(func():
-		if is_instance_valid(sent_label):
-			sent_label.visible = false
-			sent_label.modulate.a = 1.0
-		_sync_waiting_animation()
-	)
+func _on_sent_animation_finished() -> void:
+	_sync_waiting_animation()
 
 func _on_wordbites_send_failed() -> void:
-	if sent_label_tween and sent_label_tween.is_running():
-		sent_label_tween.kill()
-
-	if is_instance_valid(sent_label):
-		sent_label.visible = false
-		sent_label.modulate.a = 1.0
-
+	GameUtils.hide_sent_label(sent_label, sent_label_tween)
 	stop_waiting_animation()
-
-func play_sent_animation() -> void:
-	if not is_instance_valid(sent_label):
-		OpLog.w(LOG_TAG, "sent_animation_missing_label")
-		return
-
-	if game_over or spectator_mode:
-		OpLog.d(LOG_TAG, [
-			"sent_animation_skipped game_over=", game_over,
-			" spectator=", spectator_mode
-		])
-		stop_waiting_animation()
-		return
-
-	if sent_label_tween and sent_label_tween.is_running():
-		sent_label_tween.kill()
-
-	sent_label_tween = create_tween().set_parallel(false)
-
-	sent_label.text = "Sent"
-	sent_label.visible = true
-	sent_label.modulate.a = 0.0
-	sent_label.scale = Vector2.ONE
-	sent_label.pivot_offset = sent_label.get_size() / 2.0
-
-	sent_label_tween.tween_property(sent_label, "modulate:a", 1.0, 0.3)
-	sent_label_tween.tween_interval(0.6)
-	sent_label_tween.tween_callback(func():
-		if is_instance_valid(sent_label):
-			sent_label.text = "Sent ✔"
-	)
-	sent_label_tween.tween_interval(2.0)
-	sent_label_tween.tween_property(sent_label, "modulate:a", 0.0, 0.5)
-
-	sent_label_tween.tween_callback(func():
-		if is_instance_valid(sent_label):
-			sent_label.visible = false
-			sent_label.modulate.a = 1.0
-
-		if not game_over and not spectator_mode:
-			start_waiting_animation()
-		else:
-			stop_waiting_animation()
-	)
 
 func _get_score_scroll_for_list(target_list: VBoxContainer) -> ScrollContainer:
 	if not is_instance_valid(target_list):

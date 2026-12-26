@@ -210,19 +210,7 @@ func _show_sent() -> void:
 	if game_ended or game_data.has("winner") or is_my_turn or spectator_mode:
 		return
 	stop_waiting_animation()
-	if sent_tween:
-		sent_tween.kill()
-	sent_label.text = "Sent"
-	sent_label.modulate.a = 0
-	sent_label.show()
-	sent_tween = create_tween()
-	sent_tween.tween_property(sent_label, "modulate:a", 1.0, 0.3)
-	sent_tween.tween_interval(0.6)
-	sent_tween.tween_callback(func(): sent_label.text = "Sent ✔")
-	sent_tween.tween_interval(2)
-	sent_tween.tween_property(sent_label, "modulate:a", 0.0, 0.5)
-	sent_tween.tween_callback(sent_label.hide)
-	sent_tween.tween_callback(_show_waiting)
+	sent_tween = GameUtils.play_sent_animation(self, sent_label, sent_tween, _show_waiting)
 	queue_redraw()
 
 func _show_result(winner: int) -> void:

@@ -4602,38 +4602,18 @@ func play_sent_animation() -> void:
 	if not is_instance_valid(sent_label):
 		return
 	stop_waiting_animation()
-	if sent_tween and sent_tween.is_running():
-		sent_tween.kill()
-	sent_label.text = "Sent"
-	sent_label.visible = true
-	sent_label.modulate.a = 1.0
-	sent_label.scale = Vector2.ONE
-	sent_label.pivot_offset = sent_label.get_size() / 2.0
+	GameUtils.show_sent_label(sent_label, sent_tween)
 
 func _on_basketball_send_complete() -> void:
 	recovery_pending_send = false
 	if game_over or not is_instance_valid(sent_label):
 		return
-	if sent_tween and sent_tween.is_running():
-		sent_tween.kill()
-	sent_label.text = "Sent ✔"
-	sent_label.visible = true
-	sent_label.modulate.a = 1.0
-	sent_tween = create_tween()
-	sent_tween.tween_interval(2.0)
-	sent_tween.tween_property(sent_label, "modulate:a", 0.0, 0.5)
-	sent_tween.tween_callback(func():
-		if is_instance_valid(sent_label):
-			sent_label.visible = false
-			sent_label.modulate.a = 1.0
-		if not replayPlaying and not gamePlaying and isTurn == false:
-			start_waiting_animation()
-	)
+	sent_tween = GameUtils.confirm_sent_label(self, sent_label, sent_tween, _on_sent_animation_finished)
+
+func _on_sent_animation_finished() -> void:
+	if not replayPlaying and not gamePlaying and isTurn == false:
+		start_waiting_animation()
 
 func _on_basketball_send_failed() -> void:
-	if sent_tween and sent_tween.is_running():
-		sent_tween.kill()
-	if is_instance_valid(sent_label):
-		sent_label.visible = false
-		sent_label.modulate.a = 1.0
+	GameUtils.hide_sent_label(sent_label, sent_tween)
 	stop_waiting_animation()

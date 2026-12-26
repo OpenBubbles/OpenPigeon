@@ -1189,27 +1189,10 @@ func _flush_pending_winner() -> bool:
 	return true
 
 func _apply_winner_payload(winner_payload: String) -> void:
-	var parts := winner_payload.split("|", false)
-	if parts.size() < 2:
-		OpLog.w(LOG_TAG, ["winner_payload malformed raw=", winner_payload])
-		return
+	var result := GameUtils.resolve_winner(LOG_TAG, winner_payload, my_uuid, spectator_mode, p1_id, p2_id)
+	if not result.is_empty():
+		_show_result_from_state(result["state"])
 
-	var sender_uuid := String(parts[0])
-	var sender_state := String(parts[1])
-	
-	OpLog.i(LOG_TAG, ["winner_payload raw=", winner_payload, " sender=", sender_uuid, " senderState=", sender_state])
-	
-	if sender_state == "0":
-		_show_result_from_state("0")
-		return
-
-	var local_state := sender_state
-
-	if sender_uuid != my_uuid:
-		local_state = "-1" if sender_state == "1" else "1"
-
-	_show_result_from_state(local_state)
-	
 func _show_result_from_state(state: String) -> void:
 	OpLog.i(LOG_TAG, ["show_result state=", state, " ", _state_summary()])
 	game_over = true
@@ -1233,14 +1216,14 @@ func _show_result_from_state(state: String) -> void:
 		win_loss_label.text = "DRAW!"
 		win_loss_label.add_theme_color_override("font_color", Color(1, 1, 1))
 	elif state == "1":
-		win_loss_label.text = "YOU WIN!"
+		win_loss_label.text = "Player 1 Wins!" if spectator_mode else "YOU WIN!"
 		win_loss_label.add_theme_color_override("font_color", Color(1, 0.84, 0))
 
 		if is_instance_valid(player_avatar_display):
 			GameUtils._show_win_burst(player_avatar_display)
 	else:
-		win_loss_label.text = "YOU LOSE"
-		win_loss_label.add_theme_color_override("font_color", Color(1, 0.2, 0.2))
+		win_loss_label.text = "Player 2 Wins!" if spectator_mode else "YOU LOSE"
+		win_loss_label.add_theme_color_override("font_color", Color(1, 0.84, 0) if spectator_mode else Color(1, 0.2, 0.2))
 
 		if is_instance_valid(opp_avatar_display):
 			GameUtils._show_win_burst(opp_avatar_display)

@@ -1617,37 +1617,14 @@ func play_sent_animation() -> void:
 	if game_over:
 		return
 
-	if sent_label_tween and sent_label_tween.is_running():
-		sent_label_tween.kill()
+	sent_label_tween = GameUtils.play_sent_animation(self, sent_label, sent_label_tween, _on_sent_animation_finished)
 
-	sent_label_tween = create_tween().set_parallel(false)
+func _on_sent_animation_finished() -> void:
+	if not game_over and not spectator_mode and not is_my_turn:
+		start_waiting_animation()
+	else:
+		stop_waiting_animation()
 
-	sent_label.text = "Sent"
-	sent_label.visible = true
-	sent_label.modulate.a = 0.0
-	sent_label.scale = Vector2.ONE
-	sent_label.pivot_offset = sent_label.get_size() / 2.0
-
-	sent_label_tween.tween_property(sent_label, "modulate:a", 1.0, 0.3)
-	sent_label_tween.tween_interval(0.6)
-	sent_label_tween.tween_callback(func():
-		if is_instance_valid(sent_label):
-			sent_label.text = "Sent ✔"
-	)
-	sent_label_tween.tween_interval(2.0)
-	sent_label_tween.tween_property(sent_label, "modulate:a", 0.0, 0.5)
-
-	sent_label_tween.tween_callback(func():
-		if is_instance_valid(sent_label):
-			sent_label.visible = false
-			sent_label.modulate.a = 1.0
-
-		if not game_over and not spectator_mode and not is_my_turn:
-			start_waiting_animation()
-		else:
-			stop_waiting_animation()
-	)
-	
 func _apply_bowl_skins() -> void:
 	if not (is_instance_valid(PlayerBowl) and is_instance_valid(OppBowl)):
 		return
@@ -1718,55 +1695,9 @@ func _find_five_or_more(p: int) -> Array:
 	return []
 
 func _apply_winner_payload(winner_payload: String, p1_id: String = "", p2_id: String = "") -> void:
-	OpLog.event(LOG_TAG, [
-		"apply_winner_payload payload=", winner_payload,
-		" p1=", p1_id,
-		" p2=", p2_id,
-		" my_uuid=", my_uuid,
-		" spectator=", spectator_mode
-	])
-
-	var parts := winner_payload.split("|", false)
-	if parts.size() < 2:
-		OpLog.w(LOG_TAG, ["bad_winner_payload payload=", winner_payload])
-		return
-
-	var sender_uuid := String(parts[0])
-	var sender_state := String(parts[1])
-
-	if sender_state == "0":
-		_show_result_from_state("0")
-		return
-
-	var local_state := sender_state
-	var winning_player := 0
-
-	if spectator_mode:
-		var sender_player := 0
-
-		if sender_uuid == p1_id:
-			sender_player = 1
-		elif sender_uuid == p2_id:
-			sender_player = 2
-
-		winning_player = sender_player
-
-		if sender_state == "-1":
-			winning_player = 2 if sender_player == 1 else 1
-
-		local_state = "1" if winning_player == 1 else "-1"
-	else:
-		if sender_uuid != my_uuid:
-			local_state = "-1" if sender_state == "1" else "1"
-
-	OpLog.i(LOG_TAG, [
-		"winner_resolved sender_uuid=", sender_uuid,
-		" sender_state=", sender_state,
-		" local_state=", local_state,
-		" winning_player=", winning_player
-	])
-
-	_show_result_from_state(local_state, winning_player)
+	var result := GameUtils.resolve_winner(LOG_TAG, winner_payload, my_uuid, spectator_mode, p1_id, p2_id)
+	if not result.is_empty():
+		_show_result_from_state(result["state"], result["winning_player"])
 
 func _show_result_from_state(state: String, spectator_winner_player: int = 0) -> void:
 	game_over = true

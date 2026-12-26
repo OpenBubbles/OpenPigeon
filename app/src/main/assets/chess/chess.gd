@@ -3074,34 +3074,10 @@ func play_sent_animation() -> void:
 		_log_ui.warn("play_sent_animation skipped: sent_label is not valid")
 		return
 	
-	if sent_tween and sent_tween.is_running():
-		sent_tween.kill()
+	sent_tween = GameUtils.play_sent_animation(self, sent_label, sent_tween, _on_sent_animation_finished)
 
-	sent_tween = create_tween().set_parallel(false)
-
-	sent_label.text = "Sent"
-	sent_label.visible = true
-	sent_label.modulate.a = 0.0
-	sent_label.scale = Vector2.ONE
-	sent_label.pivot_offset = sent_label.get_size() / 2.0
-
-	sent_tween.tween_property(sent_label, "modulate:a", 1.0, 0.3)
-	sent_tween.tween_interval(0.6)
-	sent_tween.tween_callback(func():
-		if is_instance_valid(sent_label):
-			sent_label.text = "Sent ✔"
-	)
-	sent_tween.tween_interval(2.0)
-	sent_tween.tween_property(sent_label, "modulate:a", 0.0, 0.5)
-
-	sent_tween.tween_callback(func():
-		if is_instance_valid(sent_label):
-			sent_label.visible = false
-			sent_label.modulate.a = 1.0
-
-		if waitingForOpponent and not game_over:
-			start_waiting_animation()
-		else:
-			stop_waiting_animation()
-	)
-	
+func _on_sent_animation_finished() -> void:
+	if waitingForOpponent and not game_over:
+		start_waiting_animation()
+	else:
+		stop_waiting_animation()

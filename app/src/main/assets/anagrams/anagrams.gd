@@ -1142,13 +1142,7 @@ func _show_sent_label_immediately() -> void:
 
 	stop_waiting_animation()
 
-	if sent_label_tween and sent_label_tween.is_running():
-		sent_label_tween.kill()
-
-	sent_label.text = "Sent"
-	sent_label.visible = true
-	sent_label.modulate.a = 1.0
-	sent_label.scale = Vector2.ONE
+	GameUtils.show_sent_label(sent_label, sent_label_tween)
 
 func _on_anagrams_send_complete() -> void:
 	recovery_pending_send = false
@@ -1156,31 +1150,13 @@ func _on_anagrams_send_complete() -> void:
 	if game_over or not is_instance_valid(sent_label):
 		return
 
-	if sent_label_tween and sent_label_tween.is_running():
-		sent_label_tween.kill()
+	sent_label_tween = GameUtils.confirm_sent_label(self, sent_label, sent_label_tween, _on_sent_animation_finished)
 
-	sent_label.text = "Sent ✔"
-	sent_label.visible = true
-	sent_label.modulate.a = 1.0
-
-	sent_label_tween = create_tween()
-	sent_label_tween.tween_interval(2.0)
-	sent_label_tween.tween_property(sent_label, "modulate:a", 0.0, 0.5)
-	sent_label_tween.tween_callback(func():
-		if is_instance_valid(sent_label):
-			sent_label.visible = false
-			sent_label.modulate.a = 1.0
-		_sync_waiting_animation()
-	)
+func _on_sent_animation_finished() -> void:
+	_sync_waiting_animation()
 
 func _on_anagrams_send_failed() -> void:
-	if sent_label_tween and sent_label_tween.is_running():
-		sent_label_tween.kill()
-
-	if is_instance_valid(sent_label):
-		sent_label.visible = false
-		sent_label.modulate.a = 1.0
-
+	GameUtils.hide_sent_label(sent_label, sent_label_tween)
 	stop_waiting_animation()
 
 func _populate_scoreboard(

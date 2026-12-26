@@ -2327,29 +2327,20 @@ func _set_game_data(new_replay: String):
 	if winner_payload != "":
 		OpLog.event(LOG_TAG, ["winner_payload_received payload=", winner_payload])
 
-		var parts := winner_payload.split("|", false)
+		var result := GameUtils.resolve_winner(LOG_TAG, winner_payload, my_uuid, spectator_mode, p1_id, p2_id)
+		var sent_by_me := winner_payload.begins_with(my_uuid + "|")
 		var result_code := RESULT_NONE
 
-		if parts.size() >= 2:
-			var sender_uuid := String(parts[0])
-			var winner_val: int = int(parts[1])
+		if not result.is_empty():
+			match result["state"]:
+				"0":
+					result_code = RESULT_DRAW
+				"1":
+					result_code = RESULT_WIN
+				_:
+					result_code = RESULT_LOSS
 
-			if winner_val == 0:
-				result_code = RESULT_DRAW
-			elif sender_uuid == my_uuid:
-				result_code = RESULT_WIN if winner_val == 1 else RESULT_LOSS
-			else:
-				result_code = RESULT_WIN if winner_val == -1 else RESULT_LOSS
-
-			OpLog.i(LOG_TAG, [
-				"winner_payload_resolved sender=", sender_uuid,
-				" winner_val=", winner_val,
-				" result_code=", result_code
-			])
-		else:
-			OpLog.w(LOG_TAG, ["bad_winner_payload payload=", winner_payload])
-		
-		if not replay_played and not spectator_mode and parts.size() >= 2 and String(parts[0]) != my_uuid and not replay.is_empty():
+		if not replay_played and not spectator_mode and not result.is_empty() and not sent_by_me and not replay.is_empty():
 			await play_replay(replay)
 		
 		if not replay.is_empty():
@@ -2725,14 +2716,14 @@ func _show_result(result_code: int) -> void:
 
 	match result_code:
 		RESULT_WIN:
-			winner_label.text = "YOU WIN!"
+			winner_label.text = "Player 1 Wins!" if spectator_mode else "YOU WIN!"
 			winner_label.add_theme_color_override("font_color", Color(1, 0.84, 0))
 			if is_instance_valid(player_avatar_display):
 				GameUtils._show_win_burst(player_avatar_display)
 
 		RESULT_LOSS:
-			winner_label.text = "YOU LOSE"
-			winner_label.add_theme_color_override("font_color", Color(1, 0.2, 0.2))
+			winner_label.text = "Player 2 Wins!" if spectator_mode else "YOU LOSE"
+			winner_label.add_theme_color_override("font_color", Color(1, 0.84, 0) if spectator_mode else Color(1, 0.2, 0.2))
 			if is_instance_valid(opp_avatar_display):
 				GameUtils._show_win_burst(opp_avatar_display)
 
@@ -3394,32 +3385,10 @@ func play_sent_animation() -> void:
 		OpLog.w(LOG_TAG, "sent_animation_missing_label")
 		return
 
-	if sent_tween and sent_tween.is_running():
-		sent_tween.kill()
+	sent_tween = GameUtils.play_sent_animation(self, sent_label, sent_tween, _on_sent_animation_finished)
 
-	sent_tween = create_tween().set_parallel(false)
-
-	sent_label.text = "Sent"
-	sent_label.visible = true
-	sent_label.modulate.a = 0.0
-	sent_label.scale = Vector2.ONE
-	sent_label.pivot_offset = sent_label.get_size() / 2.0
-
-	sent_tween.tween_property(sent_label, "modulate:a", 1.0, 0.3)
-	sent_tween.tween_interval(0.6)
-	sent_tween.tween_callback(func():
-		if is_instance_valid(sent_label):
-			sent_label.text = "Sent ✔"
-	)
-	sent_tween.tween_interval(2.0)
-	sent_tween.tween_property(sent_label, "modulate:a", 0.0, 0.5)
-	sent_tween.tween_callback(func():
-		if is_instance_valid(sent_label):
-			sent_label.visible = false
-			sent_label.modulate.a = 1.0
-
-		if not game_over and not spectator_mode and not is_my_turn:
-			start_waiting_animation()
-		else:
-			stop_waiting_animation()
-	)
+func _on_sent_animation_finished() -> void:
+	if not game_over and not spectator_mode and not is_my_turn:
+		start_waiting_animation()
+	else:
+		stop_waiting_animation()

@@ -386,6 +386,137 @@ static func _ensure_sfx_bus() -> void:
 	AudioServer.set_bus_name(bus_index, SFX_BUS_NAME)
 	AudioServer.set_bus_send(bus_index, "Master")
 
+# ---------- "Sent" label ----------
+
+# Shows "Sent", ticks it and fades it out, then calls on_finished.
+# Returns the running tween, so the game can stop it early.
+# fit_label is only for games that re-center the label when its text changes.
+static func play_sent_animation(
+	game: Node,
+	label: Label,
+	previous: Tween,
+	on_finished: Callable,
+	fit_label := Callable()
+) -> Tween:
+	if previous and previous.is_running():
+		previous.kill()
+
+	label.text = "Sent"
+	label.visible = true
+	label.modulate.a = 0.0
+	label.scale = Vector2.ONE
+	label.pivot_offset = label.get_size() / 2.0
+	if fit_label.is_valid():
+		fit_label.call(label)
+
+	var tween := game.create_tween()
+	tween.tween_property(label, "modulate:a", 1.0, 0.3)
+	tween.tween_interval(0.6)
+	tween.tween_callback(func():
+		label.text = "Sent ✔"
+		if fit_label.is_valid():
+			fit_label.call(label)
+	)
+	_fade_out_sent_label(tween, label, on_finished)
+	return tween
+
+# For games that wait for the send to be confirmed: "Sent" stays up until
+# confirm_sent_label() or hide_sent_label() is called.
+static func show_sent_label(label: Label, previous: Tween) -> void:
+	if previous and previous.is_running():
+		previous.kill()
+
+	label.text = "Sent"
+	label.visible = true
+	label.modulate.a = 1.0
+	label.scale = Vector2.ONE
+	label.pivot_offset = label.get_size() / 2.0
+
+static func confirm_sent_label(
+	game: Node,
+	label: Label,
+	previous: Tween,
+	on_finished: Callable
+) -> Tween:
+	if previous and previous.is_running():
+		previous.kill()
+
+	label.text = "Sent ✔"
+	label.visible = true
+	label.modulate.a = 1.0
+
+	var tween := game.create_tween()
+	_fade_out_sent_label(tween, label, on_finished)
+	return tween
+
+static func hide_sent_label(label: Label, previous: Tween) -> void:
+	if previous and previous.is_running():
+		previous.kill()
+
+	if is_instance_valid(label):
+		label.visible = false
+		label.modulate.a = 1.0
+
+static func _fade_out_sent_label(tween: Tween, label: Label, on_finished: Callable) -> void:
+	tween.tween_interval(2.0)
+	tween.tween_property(label, "modulate:a", 0.0, 0.5)
+	tween.tween_callback(func():
+		label.visible = false
+		label.modulate.a = 1.0
+		on_finished.call()
+	)
+
+# ---------- Winner ----------
+
+# Reads a "sender|state" winner payload, where state is the sender's own result:
+# "1" won, "-1" lost, "0" draw. Returns {} if the payload is malformed, otherwise:
+#   state           the same result as seen by this player (player 1 when spectating)
+#   winning_player  1 or 2 when spectating, or 0 if it is a draw, unknown or our own game
+static func resolve_winner(
+	log_tag: String,
+	winner_payload: String,
+	my_uuid: String,
+	spectating: bool,
+	p1_id: String = "",
+	p2_id: String = ""
+) -> Dictionary:
+	OpLog.event(log_tag, [
+		"resolve_winner payload=", winner_payload,
+		" p1=", p1_id,
+		" p2=", p2_id,
+		" my_uuid=", my_uuid,
+		" spectator=", spectating
+	])
+
+	var parts := winner_payload.split("|", false)
+	if parts.size() < 2:
+		OpLog.w(log_tag, ["bad_winner_payload payload=", winner_payload])
+		return {}
+
+	var sender_uuid := String(parts[0])
+	var state := String(parts[1])
+	var winning_player := 0
+
+	if state != "0":
+		if spectating:
+			if sender_uuid == p1_id:
+				winning_player = 1
+			elif sender_uuid == p2_id:
+				winning_player = 2
+			if state == "-1":
+				winning_player = 2 if winning_player == 1 else 1
+			state = "1" if winning_player == 1 else "-1"
+		elif sender_uuid != my_uuid:
+			state = "-1" if state == "1" else "1"
+
+	OpLog.i(log_tag, [
+		"winner_resolved sender_uuid=", sender_uuid,
+		" sender_state=", parts[1],
+		" local_state=", state,
+		" winning_player=", winning_player
+	])
+	return {"state": state, "winning_player": winning_player}
+
 # ---------- Turn recovery ----------
 
 static func create_send_retry_overlay(

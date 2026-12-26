@@ -2278,36 +2278,13 @@ func play_sent_animation() -> void:
 		OpLog.w(LOG_TAG, "sent_animation_missing_label")
 		return
 
-	if sent_tween and sent_tween.is_running():
-		sent_tween.kill()
+	sent_tween = GameUtils.play_sent_animation(self, sent_label, sent_tween, _on_sent_animation_finished)
 
-	sent_tween = create_tween().set_parallel(false)
-
-	sent_label.text = "Sent"
-	sent_label.visible = true
-	sent_label.modulate.a = 0.0
-	sent_label.scale = Vector2.ONE
-	sent_label.pivot_offset = sent_label.get_size() / 2.0
-
-	sent_tween.tween_property(sent_label, "modulate:a", 1.0, 0.3)
-	sent_tween.tween_interval(0.6)
-	sent_tween.tween_callback(func():
-		if is_instance_valid(sent_label):
-			sent_label.text = "Sent ✔"
-	)
-	sent_tween.tween_interval(2.0)
-	sent_tween.tween_property(sent_label, "modulate:a", 0.0, 0.5)
-
-	sent_tween.tween_callback(func():
-		if is_instance_valid(sent_label):
-			sent_label.visible = false
-			sent_label.modulate.a = 1.0
-
-		if not game_over and not spectator_mode and not is_my_turn:
-			start_waiting_animation()
-		else:
-			stop_waiting_animation()
-	)
+func _on_sent_animation_finished() -> void:
+	if not game_over and not spectator_mode and not is_my_turn:
+		start_waiting_animation()
+	else:
+		stop_waiting_animation()
 
 func check_win() -> bool:
 	var total_boxes := (board_size - 1) * (board_size - 1)
@@ -2393,106 +2370,40 @@ func check_win() -> bool:
 	return true
 
 func _apply_winner_payload(winner_payload: String, p1_id: String = "", p2_id: String = "") -> void:
-	OpLog.event(LOG_TAG, [
-		"apply_winner_payload payload=", winner_payload,
-		" p1=", p1_id,
-		" p2=", p2_id,
-		" my_uuid=", my_uuid,
-		" spectator=", spectator_mode
-	])
-
-	var parts := winner_payload.split("|", false)
-	if parts.size() < 2:
-		OpLog.w(LOG_TAG, ["bad_winner_payload payload=", winner_payload])
+	var result := GameUtils.resolve_winner(LOG_TAG, winner_payload, my_uuid, spectator_mode, p1_id, p2_id)
+	if result.is_empty():
 		return
-
-	var sender_uuid := String(parts[0])
-	var result := String(parts[1])
 
 	game_over = true
 	game_ended = true
 	is_my_turn = false
-
 	stop_waiting_animation()
 	_update_send_button_visibility(false)
-
 	_clear_dots_win_burst_proxies()
 	_dots_active_win_burst_avatar = null
 
-	if result == "0":
-		win_loss_state = "0"
+	var winning_player: int = result["winning_player"]
+	win_loss_state = result["state"]
+
+	if win_loss_state == "0":
 		win_loss_label.text = "DRAW!"
 		win_loss_label.add_theme_color_override("font_color", Color(1, 1, 1))
-	elif spectator_mode:
-		var sender_player := 0
-
-		if sender_uuid == p1_id:
-			sender_player = 1
-		elif sender_uuid == p2_id:
-			sender_player = 2
-
-		var winning_player := sender_player
-
-		if result == "-1":
-			winning_player = 2 if sender_player == 1 else 1
-			
-		if winning_player == 1:
-			win_loss_state = "1"
-		elif winning_player == 2:
-			win_loss_state = "-1"
-		else:
-			win_loss_state = ""
-
-		if winning_player == 1:
-			win_loss_label.text = "Player 1 Wins!"
-			win_loss_label.add_theme_color_override("font_color", Color(1, 0.84, 0))
-			_show_dots_win_burst(
-				player_avatar_display,
-			)
-		elif winning_player == 2:
-			win_loss_label.text = "Player 2 Wins!"
-			win_loss_label.add_theme_color_override("font_color", Color(1, 0.84, 0))
-			_show_dots_win_burst(
-				opp_avatar_display,
-			)
-		else:
-			win_loss_label.text = "Game Over"
-			win_loss_label.add_theme_color_override("font_color", Color(1, 0.84, 0))
-	elif sender_uuid == my_uuid:
-		if result == "1":
-			win_loss_state = "1"
-			win_loss_label.text = "YOU WIN!"
-			win_loss_label.add_theme_color_override("font_color", Color(1, 0.84, 0))
-			_show_dots_win_burst(
-				player_avatar_display,
-			)
-		else:
-			win_loss_state = "-1"
-			win_loss_label.text = "YOU LOSE"
-			win_loss_label.add_theme_color_override("font_color", Color(1, 0.2, 0.2))
-			_show_dots_win_burst(
-				opp_avatar_display,
-			)
+	elif spectator_mode and winning_player == 0:
+		win_loss_state = ""
+		win_loss_label.text = "Game Over"
+		win_loss_label.add_theme_color_override("font_color", Color(1, 0.84, 0))
+	elif win_loss_state == "1":
+		win_loss_label.text = "Player 1 Wins!" if spectator_mode else "YOU WIN!"
+		win_loss_label.add_theme_color_override("font_color", Color(1, 0.84, 0))
+		_show_dots_win_burst(player_avatar_display)
 	else:
-		if result == "1":
-			win_loss_state = "-1"
-			win_loss_label.text = "YOU LOSE"
-			win_loss_label.add_theme_color_override("font_color", Color(1, 0.2, 0.2))
-			_show_dots_win_burst(
-				opp_avatar_display,
-			)
-		else:
-			win_loss_state = "1"
-			win_loss_label.text = "YOU WIN!"
-			win_loss_label.add_theme_color_override("font_color", Color(1, 0.84, 0))
-			_show_dots_win_burst(
-				player_avatar_display,
-			)
+		win_loss_state = "-1"
+		win_loss_label.text = "Player 2 Wins!" if spectator_mode else "YOU LOSE"
+		win_loss_label.add_theme_color_override("font_color", Color(1, 0.84, 0) if spectator_mode else Color(1, 0.2, 0.2))
+		_show_dots_win_burst(opp_avatar_display)
 
 	OpLog.event(LOG_TAG, [
-		"winner_resolved sender_uuid=", sender_uuid,
-		" result=", result,
-		" local_state=", win_loss_state,
+		"show_result state=", win_loss_state,
 		" text=", win_loss_label.text,
 		" my_score=", my_score,
 		" opp_score=", opp_score

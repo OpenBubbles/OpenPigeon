@@ -1024,37 +1024,14 @@ func play_sent_animation() -> void:
 		OpLog.w(LOG_TAG, "sent_animation_missing_label")
 		return
 
-	if sent_tween and sent_tween.is_running():
-		sent_tween.kill()
+	sent_tween = GameUtils.play_sent_animation(self, sent_label, sent_tween, _on_sent_animation_finished)
 
-	sent_tween = create_tween()
-	sent_label.text = "Sent"
-	sent_label.visible = true
-	sent_label.modulate.a = 0.0
-	sent_label.scale = Vector2.ONE
-	sent_label.pivot_offset = sent_label.get_size() / 2.0
+func _on_sent_animation_finished() -> void:
+	if game_over or spectator_mode:
+		return
 
-	sent_tween.tween_property(sent_label, "modulate:a", 1.0, 0.3)
-	sent_tween.tween_interval(0.6)
-	sent_tween.tween_callback(func():
-		if is_instance_valid(sent_label):
-			sent_label.text = "Sent ✔"
-	)
-	sent_tween.tween_interval(2.0)
-	sent_tween.tween_property(sent_label, "modulate:a", 0.0, 0.5)
-	sent_tween.tween_callback(func():
-		if not is_instance_valid(sent_label):
-			return
-
-		sent_label.visible = false
-		sent_label.modulate.a = 1.0
-
-		if game_over or spectator_mode:
-			return
-
-		if waitingForOpponent and not isTurn and not can_interact:
-			start_waiting_animation()
-	)
+	if waitingForOpponent and not isTurn and not can_interact:
+		start_waiting_animation()
 
 func _player_id_to_color(pid: int) -> String:
 	return PIECE_YELLOW if pid == 1 else PIECE_RED

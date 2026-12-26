@@ -458,37 +458,14 @@ func play_sent_animation() -> void:
 		g.stop_waiting_animation()
 		return
 
-	if g.sent_tween and g.sent_tween.is_running():
-		g.sent_tween.kill()
+	g.sent_tween = GameUtils.play_sent_animation(g, g.sent_label, g.sent_tween, _on_sent_animation_finished)
 
-	g.sent_tween = g.create_tween().set_parallel(false)
+func _on_sent_animation_finished() -> void:
+	if not g.game_over and not g.spectator_mode and not g.is_my_turn:
+		g.start_waiting_animation()
+	else:
+		g.stop_waiting_animation()
 
-	g.sent_label.text = "Sent"
-	g.sent_label.visible = true
-	g.sent_label.modulate.a = 0.0
-	g.sent_label.scale = Vector2.ONE
-	g.sent_label.pivot_offset = g.sent_label.get_size() / 2.0
-
-	g.sent_tween.tween_property(g.sent_label, "modulate:a", 1.0, 0.3)
-	g.sent_tween.tween_interval(0.6)
-	g.sent_tween.tween_callback(func():
-		if is_instance_valid(g.sent_label):
-			g.sent_label.text = "Sent ✔"
-	)
-	g.sent_tween.tween_interval(2.0)
-	g.sent_tween.tween_property(g.sent_label, "modulate:a", 0.0, 0.5)
-
-	g.sent_tween.tween_callback(func():
-		if is_instance_valid(g.sent_label):
-			g.sent_label.visible = false
-			g.sent_label.modulate.a = 1.0
-
-		if not g.game_over and not g.spectator_mode and not g.is_my_turn:
-			g.start_waiting_animation()
-		else:
-			g.stop_waiting_animation()
-	)
-	
 func pop_button(btn: Control) -> void:
 	btn.pivot_offset = btn.size / 2.0
 	var tween := g.create_tween()
