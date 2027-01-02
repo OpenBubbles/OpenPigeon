@@ -3,8 +3,9 @@ import java.net.URI
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.Properties
 import java.util.zip.ZipFile
@@ -416,10 +417,15 @@ val androidOnlyAssetDirs = listOf(
     "wordhunt"
 )
 
+// yyMMdd plus the 15-minute slot of the day (00-95), e.g. 27010262 = Jan 2 2027, 15:30-15:44.
+// UTC, so time zones and daylight saving can't make it go backward. The full time doesn't fit
+// under Google Play's 2,100,000,000 limit. Override the slot with -PdailyRelease=NN (two digits).
 fun releaseDateCode(): Int {
-    val datePart = SimpleDateFormat("yyMMdd", Locale.US).format(Date())
-    val dailyRelease = (project.findProperty("dailyRelease") as String?) ?: "01"
-    return "$datePart$dailyRelease".toInt()
+    val now = ZonedDateTime.now(ZoneOffset.UTC)
+    val datePart = now.format(DateTimeFormatter.ofPattern("yyMMdd", Locale.US))
+    val slot = (project.findProperty("dailyRelease") as String?)
+        ?: "%02d".format(Locale.US, (now.hour * 60 + now.minute) / 15)
+    return "$datePart$slot".toInt()
 }
 
 android {
