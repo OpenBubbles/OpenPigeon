@@ -81,6 +81,13 @@
             android:excludeFromRecents="true"
             android:noHistory="true" />
         <activity
+            android:name=".AndroidOnlyNoticeActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Material3.DayNight.Dialog.Alert"
+            android:taskAffinity="com.openbubbles.openpigeon.utility"
+            android:excludeFromRecents="true"
+            android:noHistory="true" />
+        <activity
             android:name=".questions.SecretWordActivity"
             android:exported="false"
             android:theme="@style/Theme.Material3.DayNight.Dialog.Alert"

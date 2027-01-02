@@ -426,6 +426,7 @@ class ChooseGameCallback : ActionCallback {
 
         MadridExtension.currentKeyboardHandle?.addMessage(message)
         MadridExtension.noteRecentGame(context, game.getName())
+        AndroidOnlyNoticeActivity.showIfNeeded(context, game)
     }
 }
 
